@@ -80,6 +80,7 @@ jobs:
         run: go test -v ./backend/...
 
       - name: Install Wails CLI
+        if: matrix.os != 'linux'
         run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.12.0
 
       - name: Install and build frontend
@@ -94,12 +95,9 @@ jobs:
           CGO_ENABLED: 1
           GOARCH: ${{ matrix.goarch }}
         run: |
-          $(go env GOPATH)/bin/wails build -s -tags webkit2_41 -platform linux/${{ matrix.goarch }}
-          ls -la build/bin
-          mkdir -p dist
-          BIN=$(find build/bin -maxdepth 1 -type f -name 'meowl*' | head -n1)
-          if [ -z "$BIN" ]; then echo "binary not found"; exit 1; fi
-          cp "$BIN" dist/meowl
+          mkdir -p build/bin dist
+          go build -tags desktop,production,webkit2_41 -ldflags "-s -w" -o build/bin/meowl .
+          cp build/bin/meowl dist/meowl
           chmod +x dist/meowl
           cat > dist/README-INSTALL.txt << 'TXT'
           Meowl (Linux - WebKit2GTK 4.1)
@@ -118,12 +116,9 @@ jobs:
           CGO_ENABLED: 1
           GOARCH: ${{ matrix.goarch }}
         run: |
-          $(go env GOPATH)/bin/wails build -s -platform linux/${{ matrix.goarch }}
-          ls -la build/bin
-          mkdir -p dist
-          BIN=$(find build/bin -maxdepth 1 -type f -name 'meowl*' | head -n1)
-          if [ -z "$BIN" ]; then echo "binary not found"; exit 1; fi
-          cp "$BIN" dist/meowl
+          mkdir -p build/bin dist
+          go build -tags desktop,production -ldflags "-s -w" -o build/bin/meowl .
+          cp build/bin/meowl dist/meowl
           chmod +x dist/meowl
           cat > dist/README-INSTALL.txt << 'TXT'
           Meowl (Linux - WebKit2GTK 4.0)
@@ -141,7 +136,7 @@ jobs:
           CGO_ENABLED: 1
           GOARCH: ${{ matrix.goarch }}
         run: |
-          $(go env GOPATH)/bin/wails build -s -platform darwin/${{ matrix.goarch }}
+          $(go env GOPATH)/bin/wails build -s -skipbindings -platform darwin/${{ matrix.goarch }}
           ls -la build/bin
           mkdir -p dist
           APP=$(find build/bin -maxdepth 2 -type d -name '*.app' | head -n1 || true)
@@ -162,7 +157,7 @@ jobs:
           GOARCH: ${{ matrix.goarch }}
         shell: bash
         run: |
-          $(go env GOPATH)/bin/wails build -s -platform windows/${{ matrix.goarch }}
+          $(go env GOPATH)/bin/wails build -s -skipbindings -platform windows/${{ matrix.goarch }}
           ls -la build/bin || true
           mkdir -p dist
           BIN=$(find build/bin -maxdepth 2 -type f -name '*.exe' | head -n1)

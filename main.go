@@ -3,13 +3,13 @@ package main
 import (
 	"embed"
 	"encoding/json"
-	"flag"
 	"io"
 	"log"
 	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"syscall"
 
@@ -301,8 +301,7 @@ func startInternalAPIServer(app *backend.App, hub *backend.Hub) {
 }
 
 func main() {
-	headless := flag.Bool("headless", false, "Run proxy and API server without opening desktop GUI window")
-	flag.Parse()
+	headless := slices.Contains(os.Args[1:], "--headless")
 
 	dataDir := resolveDataDir()
 
@@ -342,7 +341,7 @@ func main() {
 	// HTTP API & WebSockets offloaded to background goroutine
 	go startInternalAPIServer(app, wshub)
 
-	if *headless {
+	if headless {
 		backend.InitTitus(nil)
 		log.Printf("[Meowl] Running in headless mode (Proxy: 127.0.0.1:%d, API: 127.0.0.1:8000)", port)
 		sigCh := make(chan os.Signal, 1)
