@@ -49,3 +49,19 @@ export function StartSpider(arg1:backend.SpiderConfig):Promise<void>;
 export function StopFuzzer():Promise<void>;
 
 export function StopSpider():Promise<void>;
+
+export function IsProxyRunning():Promise<boolean>;
+
+export function StartProxy():Promise<boolean>;
+
+export function StopProxy():Promise<boolean>;
+
+export function SaveCACertToDisk():Promise<string>;
+
+export function GetCustomScripts():Promise<Array<backend.CustomScript>>;
+
+export function GetLogs():Promise<Array<string>>;
+
+export function ClearLogs():Promise<void>;
+
+export function GetTitusAlerts():Promise<Array<any>>;

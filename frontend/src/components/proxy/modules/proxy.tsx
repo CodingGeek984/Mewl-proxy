@@ -40,8 +40,7 @@ import {
   type CtxState
 } from "./traffic-shared"
 import { buildURL } from "./traffic-utils"
-// @ts-ignore
-import * as App from "@wailsjs/go/backend/App"
+import * as api from "@/lib/backend-api"
 
 
 // ─── Shared Logic Imports ───────────────────────────────────────────────────
@@ -298,7 +297,7 @@ function HistoryTab() {
                     <WifiOff className="mx-auto mb-3 size-10 opacity-30 text-destructive" />
                   )}
                   <p className="text-sm font-medium">{isConnected ? "Waiting for traffic..." : "Backend not connected"}</p>
-                  <p className="mt-1 text-xs opacity-50">{isConnected ? "Proxy: 127.0.0.1:8082" : "Start run.py"}</p>
+                  <p className="mt-1 text-xs opacity-50">{isConnected ? "Configure browser proxy to 127.0.0.1:8081" : "Start Meowl backend"}</p>
                 </>
               ) : (
                 <>
@@ -627,8 +626,7 @@ function RulesTab() {
                 <div className="flex items-center gap-2 pr-1">
                   <Button
                     size="sm"
-                    className="h-6 text-[9px] font-black uppercase tracking-widest border-0 px-3 rounded-sm transition-all"
-                    style={{ backgroundColor: 'var(--tokyo-magenta)', color: 'white', boxShadow: '0 0 14px var(--accent-glow)' }}
+                    className="cta-accent h-6 text-[9px] uppercase tracking-widest px-3 rounded"
                     onClick={() => {
                       setEditingRule({
                         id: crypto.randomUUID(),
@@ -687,10 +685,10 @@ function RulesTab() {
                     </div>
                     <div className="flex items-center gap-4">
                       <label className="flex items-center gap-2 cursor-pointer group" onClick={toggleFollowProxy}>
-                        <div className="size-3 border border-[var(--tokyo-border-cyan)] flex items-center justify-center transition-all group-hover:border-[var(--tokyo-cyan)]">
-                          {followProxyRules && <div className="size-1 bg-[var(--tokyo-cyan)] shadow-[0_0_5px_rgba(0,240,255,0.5)]" />}
+                        <div className="size-3 border border-[#2E2E32] bg-[#1E1E22] flex items-center justify-center transition-colors group-hover:border-[#D946EF]">
+                          {followProxyRules && <div className="size-1.5 bg-[#D946EF]" />}
                         </div>
-                        <span className="text-[9px] font-bold text-[var(--tokyo-cyan)]/65 group-hover:text-[var(--tokyo-magenta)] uppercase tracking-tighter">Follow Proxy</span>
+                        <span className="text-[9px] font-semibold text-[#A1A1AA] group-hover:text-[#F4F4F5] uppercase tracking-wider">Follow Proxy</span>
                       </label>
                     </div>
                   </div>
@@ -723,11 +721,11 @@ function RulesTab() {
                           <div className="w-10 flex items-center" onClick={e => e.stopPropagation()}>
                             <button
                               onClick={() => handleToggle(rule.id)}
-                              className={`size-4 border flex items-center justify-center transition-colors ${
-                                rule.enabled ? 'bg-[var(--tokyo-cyan)] border-[var(--tokyo-cyan)] text-[#0a0a0f] shadow-[0_0_8px_rgba(0,240,255,0.4)]' : 'border-[var(--tokyo-border-cyan)] hover:border-[var(--tokyo-cyan)]'
+                              className={`size-4 rounded-[3px] border flex items-center justify-center transition-colors ${
+                                rule.enabled ? 'bg-[#D946EF] border-[#D946EF] text-white' : 'bg-[#1E1E22] border-[#2E2E32] hover:border-[#D946EF]'
                               }`}
                             >
-                              {rule.enabled && <div className="size-1.5 bg-current rounded-full" />}
+                              {rule.enabled && <div className="size-1.5 bg-white rounded-full" />}
                             </button>
                           </div>
                           <div className={`flex-1 truncate pr-4 text-[var(--tokyo-cyan)]/80 font-bold group-hover:text-[var(--tokyo-magenta)] transition-colors ${editingRule?.id === rule.id ? 'text-[var(--tokyo-magenta)]' : ''}`}>
@@ -750,7 +748,7 @@ function RulesTab() {
 
         {editingRule && (
           <>
-            <ResizableHandle className="w-1 bg-transparent hover:bg-sky-500/20 transition-colors" />
+            <ResizableHandle className="w-1 bg-transparent hover:bg-[#27272A] transition-colors" />
             <ResizablePanel defaultSize={40} minSize={25}>
               <div className="h-full p-2 pl-0">
                 <RuleEditor
@@ -779,29 +777,29 @@ const CATEGORY_COLORS: Record<string, { accent: string; glow: string; bg: string
   proxy: {
     accent: 'var(--tokyo-magenta)',
     glow: 'rgba(255, 0, 170, 0.6)',
-    bg: 'bg-[var(--tokyo-cyan-soft)]',
-    border: 'border-[var(--tokyo-border-cyan)]',
-    text: 'text-[var(--tokyo-cyan)]',
-    pill: 'border-[var(--tokyo-border-cyan)] text-[var(--tokyo-cyan)]/60 hover:border-[var(--tokyo-cyan)] hover:text-[var(--tokyo-cyan)]',
-    pillActive: 'bg-[var(--tokyo-magenta-soft)] border-[var(--tokyo-magenta)] text-[var(--tokyo-magenta)] shadow-[0_0_12px_rgba(255,0,170,0.2)]',
+    bg: 'bg-[#1E1E22]',
+    border: 'border-[#27272A]',
+    text: 'text-[#F4F4F5]',
+    pill: 'border-[#27272A] text-[#A1A1AA] hover:border-[#2E2E32] hover:text-[#F4F4F5]',
+    pillActive: 'bg-[#D946EF]/12 border-[#D946EF] text-[#FFFFFF]',
   },
   intercept: {
     accent: 'var(--tokyo-magenta)',
     glow: 'rgba(255, 0, 170, 0.6)',
-    bg: 'bg-[var(--tokyo-cyan-soft)]',
-    border: 'border-[var(--tokyo-border-cyan)]',
-    text: 'text-[var(--tokyo-cyan)]',
-    pill: 'border-[var(--tokyo-border-cyan)] text-[var(--tokyo-cyan)]/60 hover:border-[var(--tokyo-cyan)] hover:text-[var(--tokyo-cyan)]',
-    pillActive: 'bg-[var(--tokyo-magenta-soft)] border-[var(--tokyo-magenta)] text-[var(--tokyo-magenta)] shadow-[0_0_12px_rgba(255,0,170,0.2)]',
+    bg: 'bg-[#1E1E22]',
+    border: 'border-[#27272A]',
+    text: 'text-[#F4F4F5]',
+    pill: 'border-[#27272A] text-[#A1A1AA] hover:border-[#2E2E32] hover:text-[#F4F4F5]',
+    pillActive: 'bg-[#D946EF]/12 border-[#D946EF] text-[#FFFFFF]',
   },
   history: {
     accent: 'var(--tokyo-magenta)',
     glow: 'rgba(255, 0, 170, 0.6)',
-    bg: 'bg-[var(--tokyo-cyan-soft)]',
-    border: 'border-[var(--tokyo-border-cyan)]',
-    text: 'text-[var(--tokyo-cyan)]',
-    pill: 'border-[var(--tokyo-border-cyan)] text-[var(--tokyo-cyan)]/60 hover:border-[var(--tokyo-cyan)] hover:text-[var(--tokyo-cyan)]',
-    pillActive: 'bg-[var(--tokyo-magenta-soft)] border-[var(--tokyo-magenta)] text-[var(--tokyo-magenta)] shadow-[0_0_12px_rgba(255,0,170,0.2)]',
+    bg: 'bg-[#1E1E22]',
+    border: 'border-[#27272A]',
+    text: 'text-[#F4F4F5]',
+    pill: 'border-[#27272A] text-[#A1A1AA] hover:border-[#2E2E32] hover:text-[#F4F4F5]',
+    pillActive: 'bg-[#D946EF]/12 border-[#D946EF] text-[#FFFFFF]',
   },
 }
 
@@ -863,8 +861,8 @@ function RuleEditor({ rule, category, onClose, onSave }: RuleModalProps) {
   return (
     <CyberPanel
       title={`${rule?.name ? 'MODIFY' : 'NEW'} ${category.toUpperCase()} RULE`}
-      icon={<div className="size-1.5 rounded-full" style={{ backgroundColor: colors.accent, boxShadow: `0 0 10px ${colors.glow}` }} />}
-      className="h-full shadow-[0_0_40px_rgba(0,0,0,0.4)]"
+      icon={<div className="size-1.5 rounded-full bg-[#D946EF]" />}
+      className="h-full"
       actions={
         <button onClick={onClose} className="text-muted-foreground/30 hover:text-white transition-colors p-1">
           <X className="size-4" />
@@ -882,7 +880,7 @@ function RuleEditor({ rule, category, onClose, onSave }: RuleModalProps) {
                 id="rule-name"
                 defaultValue={rule?.name || ""}
                 placeholder="e.g. Identity Cloak"
-                className="h-10 bg-[var(--tokyo-panel-2)] border-[var(--tokyo-border-cyan)] text-[var(--tokyo-cyan)] text-[13px] font-mono rounded-none focus-visible:ring-1 focus-visible:ring-[var(--tokyo-magenta)] focus-visible:ring-offset-0 placeholder:text-[var(--tokyo-cyan)]/25"
+                className="h-9 bg-[#1E1E22] border-[#2E2E32] text-[#F4F4F5] text-[12px] font-mono rounded-md focus-visible:ring-1 focus-visible:ring-[#D946EF]/40 focus-visible:border-[#D946EF] focus-visible:ring-offset-0 placeholder:text-[#71717A]"
                 autoFocus
                 key={rule?.id}
               />
@@ -976,10 +974,9 @@ function RuleEditor({ rule, category, onClose, onSave }: RuleModalProps) {
         </ScrollArea>
 
         {/* ── Footer Action ── */}
-        <div className={`px-5 py-4 border-t ${colors.border} bg-[var(--tokyo-panel-2)] flex flex-col gap-3 shrink-0`}>
+        <div className="px-5 py-4 border-t border-[#27272A] bg-[#131316] flex flex-col gap-3 shrink-0">
           <Button
-            className="w-full h-10 text-[11px] font-black uppercase tracking-[0.2em] text-white rounded-none shadow-lg transition-all active:scale-[0.98]"
-            style={{ backgroundColor: colors.accent, boxShadow: `0 0 15px ${colors.glow.replace('0.6', '0.2')}` }}
+            className="cta-accent w-full h-9 text-[11px] uppercase tracking-[0.16em] rounded-md"
             onClick={handleSave}
           >
             {rule?.id && rules.find(r => r.id === rule.id) ? 'APPLY CHANGES' : 'CREATE RULE'}
@@ -1014,9 +1011,9 @@ export function ProxyModule({ defaultTab = "overview" }: { defaultTab?: "overvie
 function ProxyOverview() {
   const {
     requests,
+    setRequests,
     telemetry,
     isConnected,
-    isLive,
     setIsLive,
     isInterceptEnabled,
     setIsInterceptEnabled,
@@ -1029,15 +1026,11 @@ function ProxyOverview() {
   const [isGeneratingCert, setIsGeneratingCert] = useState(false)
 
   const refreshProxySettings = useCallback(async () => {
-    if (App.GetProxySettings) {
-      const settings = await App.GetProxySettings()
-      if (settings?.host) setProxyHost(String(settings.host))
-      else if (settings?.address) setProxyHost(String(settings.address).replace(/^:/, "127.0.0.1:").split(":")[0] || "127.0.0.1")
-      if (settings?.port) setProxyPort(Number(settings.port))
-      if (typeof settings?.running === "boolean") setIsProxyRunning(settings.running)
-    } else if (App.IsProxyRunning) {
-      setIsProxyRunning(await App.IsProxyRunning())
-    }
+    const settings = await api.getProxySettings()
+    if (settings?.host) setProxyHost(String(settings.host))
+    else if (settings?.address) setProxyHost(String(settings.address).replace(/^:/, "127.0.0.1:").split(":")[0] || "127.0.0.1")
+    if (settings?.port) setProxyPort(Number(settings.port))
+    if (typeof settings?.running === "boolean") setIsProxyRunning(settings.running)
   }, [])
 
   useEffect(() => {
@@ -1047,7 +1040,7 @@ function ProxyOverview() {
   const restartProxy = async () => {
     setIsRestarting(true)
     try {
-      if (App.RestartProxy) await App.RestartProxy()
+      await api.restartProxy()
       await refreshProxySettings()
       setIsLive(true)
     } finally {
@@ -1058,8 +1051,7 @@ function ProxyOverview() {
   const startProxy = async () => {
     setIsRestarting(true)
     try {
-      if (App.StartProxy) setIsProxyRunning(await App.StartProxy())
-      else if (App.RestartProxy) await App.RestartProxy()
+      setIsProxyRunning(await api.startProxy())
       await refreshProxySettings()
       setIsLive(true)
     } finally {
@@ -1070,7 +1062,7 @@ function ProxyOverview() {
   const stopProxy = async () => {
     setIsRestarting(true)
     try {
-      if (App.StopProxy) await App.StopProxy()
+      await api.stopProxy()
       await refreshProxySettings()
     } finally {
       setTimeout(() => setIsRestarting(false), 500)
@@ -1081,10 +1073,86 @@ function ProxyOverview() {
     downloadHAR(buildHAR(requests))
   }
 
+  const importHistory = () => {
+    const input = document.createElement("input")
+    input.type = "file"
+    input.accept = ".json,.har"
+    input.onchange = async (e) => {
+      const file = (e.target as HTMLInputElement).files?.[0]
+      if (!file) return
+      try {
+        const parsed = JSON.parse(await file.text())
+        let imported: TrafficEvent[] = []
+        if (Array.isArray(parsed?.requests)) {
+          imported = parsed.requests.map((r: any) => ({
+            ...r,
+            _uid: r._uid || r.uid || crypto.randomUUID(),
+          }))
+        } else if (Array.isArray(parsed?.log?.entries)) {
+          imported = parsed.log.entries.map((entry: any, idx: number) => {
+            const u = new URL(entry.request?.url || "http://localhost/")
+            const reqHeaders = (entry.request?.headers || []).map((h: any) => `${h.name}: ${h.value}`).join("\n")
+            const resHeaders = (entry.response?.headers || []).map((h: any) => `${h.name}: ${h.value}`).join("\n")
+            const reqBody = entry.request?.postData?.text || ""
+            const resBody = entry.response?.content?.text || ""
+            const method = entry.request?.method || "GET"
+            const status = entry.response?.status || 0
+            return {
+              _uid: crypto.randomUUID(),
+              id: Date.now() + idx,
+              time: entry.startedDateTime || new Date().toLocaleTimeString(),
+              tool: "import",
+              method,
+              host: u.host,
+              path: u.pathname,
+              query: u.search.replace(/^\?/, ""),
+              param_count: 0,
+              status_code: status,
+              size: entry.response?.bodySize || resBody.length,
+              request_size: entry.request?.bodySize || reqBody.length,
+              latency: Math.round(entry.time || 0),
+              mime_type: entry.response?.content?.mimeType || "",
+              tls: u.protocol === "https:",
+              protocol: entry.request?.httpVersion || "HTTP/1.1",
+              lport: null,
+              rport: u.protocol === "https:" ? 443 : 80,
+              source_ip: "127.0.0.1",
+              server_ip: entry.serverIPAddress || "",
+              has_cookie: false,
+              extension: "",
+              source: "import",
+              length: u.href.length,
+              payload_request_size: reqBody.length,
+              payload_response_size: resBody.length,
+              headers_size: reqHeaders.length + resHeaders.length,
+              title: "",
+              tls_issuer: "",
+              set_cookies: 0,
+              start_time: entry.startedDateTime || "",
+              end_time: "",
+              req_headers_size: reqHeaders.length,
+              res_headers_size: resHeaders.length,
+              url_length: u.href.length,
+              request_raw: `${method} ${u.pathname}${u.search} HTTP/1.1\nHost: ${u.host}\n${reqHeaders}\n\n${reqBody}`,
+              response_raw: `HTTP/1.1 ${status}\n${resHeaders}\n\n${resBody}`,
+            } as TrafficEvent
+          })
+        }
+        if (imported.length > 0) {
+          setRequests(prev => [...imported, ...prev])
+          await api.importHistoryEvents(imported).catch(() => {})
+        }
+      } catch (err) {
+        console.error("Failed to import session:", err)
+      }
+    }
+    input.click()
+  }
+
   const generateCertificate = async () => {
     setIsGeneratingCert(true)
     try {
-      if (App.RegenerateCA) await App.RegenerateCA()
+      await api.regenerateCA()
     } finally {
       setTimeout(() => setIsGeneratingCert(false), 650)
     }
@@ -1097,24 +1165,24 @@ function ProxyOverview() {
     : 0
 
   const statCards = [
-    { label: "Captured", value: requests.length.toLocaleString(), accent: "var(--accent)" },
-    { label: "Success", value: successful.toLocaleString(), accent: "var(--status-success)" },
-    { label: "Throughput", value: `${telemetry?.rps ?? 0}/s`, accent: "var(--status-info)" },
-    { label: "Avg Time", value: `${avgLatency}ms`, accent: "var(--status-warning)" },
+    { label: "Captured", value: requests.length.toLocaleString(), accent: "#F4F4F5" },
+    { label: "Success", value: successful.toLocaleString(), accent: "#22C55E" },
+    { label: "Throughput", value: `${telemetry?.rps ?? 0}/s`, accent: "#D946EF" },
+    { label: "Avg Time", value: `${avgLatency}ms`, accent: "#A1A1AA" },
   ]
 
   return (
-    <div className="h-full overflow-auto p-3">
+    <div className="h-full overflow-auto p-3 bg-[#111113]">
       <div className="grid h-full min-h-[720px] grid-cols-[minmax(420px,0.9fr)_minmax(540px,1.1fr)] gap-3 2xl:grid-cols-[520px_1fr]">
         <CyberPanel title="Proxy Control" icon={<Power className="size-3.5" />} className="min-h-0">
-          <div className="flex h-full flex-col gap-5 p-5">
-            <div className="rounded-[14px] border border-[var(--tokyo-border-cyan)] bg-[var(--tokyo-panel)] p-5 shadow-inner shadow-[rgba(0,240,255,0.04)]">
+          <div className="flex h-full flex-col gap-5 p-5 bg-[#17171A]">
+            <div className="rounded-lg border border-[#27272A] bg-[#131316] p-5">
               <div className="mb-5 flex items-center justify-between gap-4">
                 <div>
-                  <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-[var(--tokyo-cyan)]">Proxy Engine</div>
-                  <div className="mt-1 flex items-center gap-2 text-xl font-semibold text-[var(--tokyo-cyan)]">
+                  <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#71717A]">Proxy Engine</div>
+                  <div className="mt-1 flex items-center gap-2 text-xl font-semibold text-[#FFFFFF]">
                     {isProxyRunning ? "Listening" : "Stopped"}
-                    <span className={`size-2 rounded-full ${isConnected && isProxyRunning ? "bg-[var(--status-success)]" : "bg-[var(--status-error)]"} shadow-[0_0_14px_currentColor]`} />
+                    <span className={`size-2 rounded-full ${isConnected && isProxyRunning ? "bg-[#22C55E]" : "bg-[#FF0080]"}`} />
                   </div>
                 </div>
                 <button
@@ -1176,7 +1244,7 @@ function ProxyOverview() {
                 <Download className="size-4" />
                 Export
               </Button>
-              <Button variant="outline" className="premium-action secondary">
+              <Button variant="outline" className="premium-action secondary" onClick={importHistory}>
                 <Upload className="size-4" />
                 Import
               </Button>
@@ -1216,7 +1284,7 @@ function ProxyOverview() {
                 Recent Traffic
               </div>
               <div className="h-[calc(100%-36px)] overflow-auto">
-                {requests.slice(-12).reverse().map((req) => (
+                {requests.slice(0, 12).map((req) => (
                   <div key={req._uid} className="recent-row">
                     <span className={`method-badge method-${(req.method || "get").toLowerCase()}`}>{req.method || "GET"}</span>
                     <span className="truncate font-mono text-[var(--tokyo-cyan)]">{req.host}{req.path}</span>

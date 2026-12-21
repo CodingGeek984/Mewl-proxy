@@ -14,6 +14,7 @@ import {
   Columns3,
   KeyRound,
   Terminal,
+  SlidersHorizontal,
 } from "lucide-react"
 
 import {
@@ -33,6 +34,7 @@ export type ModuleId =
   | "proxy"
   | "intercept"
   | "history"
+  | "rules"
   | "repeater"
   | "intruder"
   | "decoder"
@@ -47,11 +49,11 @@ const DEFAULT_MODULES: { id: ModuleId; label: string; icon: any }[] = [
   { id: "proxy", label: "Proxy", icon: Network },
   { id: "intercept", label: "Intercept", icon: Shield },
   { id: "history", label: "HTTP History", icon: ScrollText },
+  { id: "rules", label: "Rules", icon: SlidersHorizontal },
   { id: "repeater", label: "Repeater", icon: Repeat2 },
   { id: "intruder", label: "Intruder", icon: Bomb },
   { id: "decoder", label: "Decoder", icon: Braces },
   { id: "comparer", label: "Comparer", icon: Columns3 },
-  { id: "extensions", label: "Extensions", icon: Puzzle },
   { id: "certificates", label: "Certificates", icon: KeyRound },
   { id: "logs", label: "Logs", icon: Terminal },
   { id: "map", label: "Target Map", icon: FolderTree },
@@ -117,11 +119,15 @@ export function AppSidebar({ activeModule, onModuleChange }: AppSidebarProps) {
           <SidebarMenuItem>
             <SidebarMenuButton
               size="icon"
-              className="mx-auto size-10 transition-all duration-300 group/meowl-header relative overflow-hidden"
+              className="mx-auto size-10 transition-colors duration-150 relative overflow-hidden"
               tooltip="Meowl"
-              style={{ borderRadius: '14px', background: 'linear-gradient(135deg, rgba(122,162,247,0.18), rgba(187,154,247,0.14))', border: '1px solid rgba(122,162,247,0.24)' }}
+              style={{
+                borderRadius: '8px',
+                background: 'linear-gradient(90deg, #FF0080 0%, #D900FF 100%)',
+                border: '1px solid rgba(255,255,255,0.12)',
+              }}
             >
-              <Cat className="size-5 text-[var(--accent)]" />
+              <Cat className="size-5 text-white" />
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
@@ -146,30 +152,30 @@ export function AppSidebar({ activeModule, onModuleChange }: AppSidebarProps) {
                       onClick={() => onModuleChange(mod.id)}
                       tooltip={mod.label}
                       size="icon"
-                      className="mx-auto size-10 transition-all duration-200 group/btn relative overflow-hidden"
+                      className="mx-auto size-10 transition-colors duration-150 group/btn relative overflow-hidden"
                       style={{
-                        borderRadius: '12px',
+                        borderRadius: '8px',
                         ...(isActive ? {
-                          background: 'linear-gradient(135deg, rgba(187,154,247,0.25), rgba(157,124,216,0.10))',
-                          boxShadow: `0 0 20px rgba(187,154,247,0.3), inset 0 1px 0 rgba(255,255,255,0.1)`,
-                          border: '1px solid rgba(187,154,247,0.4)',
-                        } : {})
+                          background: '#1E1E22',
+                          border: '1px solid #2E2E32',
+                        } : {
+                          border: '1px solid transparent',
+                        })
                       }}
                     >
                       {/* Active indicator bar */}
                       <div
-                        className="absolute inset-y-2 left-0 w-[3px] transition-all duration-300"
+                        className="absolute inset-y-2 left-0 w-[2px] transition-opacity duration-150"
                         style={{
-                          background: 'var(--accent)',
+                          background: '#D946EF',
                           opacity: isActive ? 1 : 0,
                           borderRadius: '0 999px 999px 0',
-                          boxShadow: isActive ? '0 0 8px var(--accent-glow)' : 'none',
                         }}
                       />
                       <mod.icon
-                        className="size-4 transition-all duration-200"
+                        className="size-4 transition-colors duration-150"
                         style={{
-                          color: isActive ? 'var(--accent)' : 'var(--foreground-muted)',
+                          color: isActive ? '#D946EF' : '#71717A',
                         }}
                       />
                     </SidebarMenuButton>
@@ -191,15 +197,18 @@ export function AppSidebar({ activeModule, onModuleChange }: AppSidebarProps) {
               onClick={() => onModuleChange(mod.id)}
               tooltip={mod.label}
               size="icon"
-              className="mx-auto size-10 transition-all duration-200"
+              className="mx-auto size-10 transition-colors duration-150"
               style={{
-                borderRadius: '12px',
+                borderRadius: '8px',
                 ...(isActive ? {
-                  background: 'var(--accent-glow)',
-                } : {})
+                  background: '#1E1E22',
+                  border: '1px solid #2E2E32',
+                } : {
+                  border: '1px solid transparent',
+                })
               }}
             >
-              <mod.icon className="size-4" style={{ color: isActive ? 'var(--accent)' : 'var(--foreground-muted)' }} />
+              <mod.icon className="size-4" style={{ color: isActive ? '#D946EF' : '#71717A' }} />
             </SidebarMenuButton>
           </SidebarMenuItem>
             )

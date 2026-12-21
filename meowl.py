@@ -3,44 +3,48 @@
 """
 Meowl Build & Run Script
 Manages building and running the Meowl proxy application across platforms.
-Supports multiple output formats: exe (Windows), deb (Debian/Ubuntu), dmg (macOS), etc.
+Supports Linux (webkit2gtk 4.0 and 4.1), macOS, and Windows, with or without Wails CLI.
 """
 
 import os
 import sys
+import shutil
 import subprocess
 import argparse
 import platform
 import json
 from pathlib import Path
 
-# Force UTF-8 output on Windows
 if sys.platform == "win32":
     import io
-    sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
+    sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8")
 
 
 class MeowlBuilder:
     def __init__(self):
-        self.project_root = Path(__file__).parent
+        self.project_root = Path(__file__).parent.resolve()
         self.frontend_dir = self.project_root / "frontend"
         self.backend_dir = self.project_root / "backend"
         self.wails_config = self.project_root / "wails.json"
         self.os_type = platform.system()
-        
-    def run_command(self, cmd, cwd=None, shell=None):
+
+    def run_command(self, cmd, cwd=None, shell=None, env=None):
         """Execute a shell command and handle errors."""
         if shell is None:
             shell = self.os_type == "Windows"
-        
-        cmd_str = ' '.join(cmd) if isinstance(cmd, list) else cmd
+
+        cmd_str = " ".join(cmd) if isinstance(cmd, list) else cmd
         print(f"▶ Running: {cmd_str}")
         try:
+            run_env = os.environ.copy()
+            if env:
+                run_env.update(env)
             result = subprocess.run(
                 cmd_str if shell else cmd,
                 cwd=cwd or self.project_root,
                 shell=shell,
-                check=True
+                env=run_env,
+                check=True,
             )
             return result.returncode == 0
         except subprocess.CalledProcessError as e:
@@ -50,33 +54,72 @@ class MeowlBuilder:
             print(f"✗ Command not found: {e}")
             return False
 
+    def detect_linux_webkit_tag(self):
+        """Detect whether Linux has webkit2gtk-4.1 instead of 4.0."""
+        if self.os_type != "Linux":
+            return None
+        has_40 = subprocess.run(
+            ["pkg-config", "--exists", "webkit2gtk-4.0"],
+            capture_output=True,
+        ).returncode == 0
+        if has_40:
+            return None
+        has_41 = subprocess.run(
+            ["pkg-config", "--exists", "webkit2gtk-4.1"],
+            capture_output=True,
+        ).returncode == 0
+        if has_41:
+            return "webkit2_41"
+        return None
+
+    def find_wails(self):
+        """Locate the wails binary in PATH or GOPATH/bin."""
+        wails = shutil.which("wails")
+        if wails:
+            return wails
+        try:
+            gopath = subprocess.check_output(["go", "env", "GOPATH"], text=True).strip()
+            candidate = Path(gopath) / "bin" / ("wails.exe" if self.os_type == "Windows" else "wails")
+            if candidate.exists():
+                return str(candidate)
+        except Exception:
+            pass
+        return None
+
     def check_dependencies(self):
         """Check if required tools are installed."""
         print("🔍 Checking dependencies...")
-        
+
         deps = {
             "go": "Go",
             "node": "Node.js",
             "npm": "npm",
-            "python": "Python"
         }
-        
+
         missing = []
         for cmd, name in deps.items():
-            result = subprocess.run(
-                ["which", cmd] if self.os_type != "Windows" else ["where", cmd],
-                capture_output=True,
-                shell=self.os_type == "Windows"
-            )
-            if result.returncode != 0:
+            if shutil.which(cmd) is None:
                 missing.append(name)
             else:
                 print(f"  ✓ {name}")
-        
+
         if missing:
             print(f"\n✗ Missing dependencies: {', '.join(missing)}")
             return False
-        
+
+        wails_bin = self.find_wails()
+        if wails_bin:
+            print(f"  ✓ Wails CLI ({wails_bin})")
+        else:
+            print("  ℹ Wails CLI not found; will use direct Go Wails build tags")
+
+        if self.os_type == "Linux":
+            tag = self.detect_linux_webkit_tag()
+            if tag == "webkit2_41":
+                print("  ✓ WebKit2GTK 4.1 detected (will pass -tags webkit2_41)")
+            else:
+                print("  ✓ WebKit2GTK 4.0 mode")
+
         print("✓ All dependencies found\n")
         return True
 
@@ -96,133 +139,143 @@ class MeowlBuilder:
         print("✓ Frontend built\n")
         return True
 
-    def build_backend(self, output_format="exe"):
-        """Build the backend with Wails."""
-        print(f"🏗️  Building backend ({output_format})...")
-        
-        # Update wails.json with output format
-        self._update_wails_config(output_format)
-        
-        # Build with Wails
-        cmd = "wails build -clean"
-        
+    def _binary_path(self):
         if self.os_type == "Windows":
-            cmd += " -nsis"
-        elif self.os_type == "Darwin":
-            cmd += " -dmg"
-        elif self.os_type == "Linux":
-            # Wails v2 build for Linux (binary will be in build/bin)
-            # Note: Wails v2 doesn't have a built-in -deb flag in the build command
-            pass
-        
-        if not self.run_command(cmd, shell=True):
-            return False
-        
+            return self.project_root / "build" / "bin" / "meowl.exe"
+        if self.os_type == "Darwin":
+            return self.project_root / "build" / "bin" / "meowl.app"
+        return self.project_root / "build" / "bin" / "meowl"
+
+    def build_backend(self, output_format="default"):
+        """Build the desktop binary with Wails CLI or Go Wails production build tags."""
+        print(f"🏗️  Building backend ({output_format})...")
+        self._update_wails_config(output_format)
+
+        webkit_tag = self.detect_linux_webkit_tag()
+        wails_bin = self.find_wails()
+
+        if wails_bin:
+            cmd = [wails_bin, "build", "-s"]
+            if webkit_tag:
+                cmd.extend(["-tags", webkit_tag])
+            if self.os_type == "Windows" and output_format == "exe":
+                cmd.append("-nsis")
+            elif self.os_type == "Darwin" and output_format == "dmg":
+                cmd.append("-dmg")
+            if not self.run_command(cmd, shell=False, env={"CGO_ENABLED": "1"}):
+                return False
+        else:
+            out_dir = self.project_root / "build" / "bin"
+            out_dir.mkdir(parents=True, exist_ok=True)
+            out_file = out_dir / ("meowl.exe" if self.os_type == "Windows" else "meowl")
+            tags = ["desktop", "production"]
+            if webkit_tag:
+                tags.append(webkit_tag)
+            cmd = [
+                "go", "build",
+                "-tags", ",".join(tags),
+                "-ldflags", "-s -w",
+                "-o", str(out_file),
+                ".",
+            ]
+            if not self.run_command(cmd, shell=False, env={"CGO_ENABLED": "1"}):
+                return False
+
         print(f"✓ Backend built ({output_format})\n")
         return True
 
     def _update_wails_config(self, output_format):
         """Update wails.json with the appropriate output filename."""
-        with open(self.wails_config, 'r') as f:
+        if not self.wails_config.exists():
+            return
+        with open(self.wails_config, "r", encoding="utf-8") as f:
             config = json.load(f)
-        
-        # Set output filename based on format
+
         if output_format == "exe":
             config["outputfilename"] = "meowl.exe"
-        elif output_format == "deb":
-            config["outputfilename"] = "meowl"
-        elif output_format == "rpm":
-            config["outputfilename"] = "meowl"
+        elif output_format in ("deb", "rpm", "linux", "default"):
+            config["outputfilename"] = "meowl.exe" if self.os_type == "Windows" else "meowl"
         elif output_format == "dmg":
             config["outputfilename"] = "meowl.dmg"
         elif output_format == "appimage":
             config["outputfilename"] = "meowl.AppImage"
-        
-        with open(self.wails_config, 'w') as f:
+
+        with open(self.wails_config, "w", encoding="utf-8") as f:
             json.dump(config, f, indent=4)
 
     def run_dev(self):
         """Run the application in development mode."""
         print("🚀 Starting development mode...\n")
-        
-        # Start frontend dev server
-        print("Starting frontend dev server...")
+        wails_bin = self.find_wails()
+        webkit_tag = self.detect_linux_webkit_tag()
+
+        if wails_bin:
+            cmd = [wails_bin, "dev"]
+            if webkit_tag:
+                cmd.extend(["-tags", webkit_tag])
+            return self.run_command(cmd, shell=False, env={"CGO_ENABLED": "1"})
+
+        # Fallback: start Vite dev server + Go headless/desktop backend
         frontend_proc = subprocess.Popen(
             "npm run dev",
             cwd=self.frontend_dir,
-            shell=True
+            shell=True,
         )
-        
-        # Give frontend time to start
-        import time
-        time.sleep(3)
-        
-        # Run backend in dev mode
-        print("Starting backend (Wails dev mode)...")
-        self.run_command("wails dev", shell=True)
-        
-        # Cleanup
-        frontend_proc.terminate()
+        try:
+            return self.run_built(headless=True)
+        finally:
+            frontend_proc.terminate()
 
-    def run_built(self):
-        """Run the built application."""
-        print("🚀 Running built application...\n")
-        
-        if self.os_type == "Windows":
-            exe_path = self.project_root / "build" / "bin" / "meowl.exe"
-            if exe_path.exists():
-                self.run_command(str(exe_path), shell=True)
-            else:
-                print(f"✗ Executable not found: {exe_path}")
+    def run_built(self, headless=False):
+        """Run the built application (building it first if missing)."""
+        exe_path = self._binary_path()
+        if not exe_path.exists():
+            print(f"ℹ Built binary not found at {exe_path}, building now...")
+            if not self.build_frontend():
                 return False
-        elif self.os_type == "Darwin":
-            app_path = self.project_root / "build" / "bin" / "meowl.app"
-            if app_path.exists():
-                self.run_command(f"open '{app_path}'", shell=True)
-            else:
-                print(f"✗ App not found: {app_path}")
+            if not self.build_backend("default"):
                 return False
-        elif self.os_type == "Linux":
-            exe_path = self.project_root / "build" / "bin" / "meowl"
-            if exe_path.exists():
-                self.run_command(str(exe_path), shell=True)
-            else:
-                print(f"✗ Executable not found: {exe_path}")
-                return False
-        
-        return True
+
+        print(f"🚀 Running {exe_path}...\n")
+        if self.os_type == "Darwin" and exe_path.suffix == ".app":
+            return self.run_command(["open", str(exe_path)], shell=False)
+
+        cmd = [str(exe_path)]
+        if headless:
+            cmd.append("--headless")
+        return self.run_command(cmd, shell=False)
 
     def clean(self):
-        """Clean build artifacts."""
-        print("🧹 Cleaning build artifacts...")
-        build_dir = self.project_root / "build"
-        if build_dir.exists():
-            import shutil
-            shutil.rmtree(build_dir)
-            print("✓ Build directory cleaned\n")
+        """Clean compiled binary artifacts (preserving build/ metadata)."""
+        print("🧹 Cleaning build/bin artifacts...")
+        bin_dir = self.project_root / "build" / "bin"
+        if bin_dir.exists():
+            shutil.rmtree(bin_dir)
+            print("✓ build/bin cleaned\n")
         else:
-            print("  (No build directory found)\n")
+            print("  (No build/bin directory found)\n")
 
-    def rebuild(self, output_format="exe"):
-        """Full rebuild: clean, install deps, build frontend, build backend."""
+    def rebuild(self, output_format="default"):
+        """Full rebuild: clean bin, install deps, build frontend, build backend."""
         print("=" * 60)
         print(f"🔨 FULL REBUILD ({output_format})")
         print("=" * 60 + "\n")
-        
+
         if not self.check_dependencies():
             return False
-        
+
         self.clean()
-        
-        if not self.install_frontend_deps():
-            return False
-        
+
+        if not (self.frontend_dir / "node_modules").exists():
+            if not self.install_frontend_deps():
+                return False
+
         if not self.build_frontend():
             return False
-        
+
         if not self.build_backend(output_format):
             return False
-        
+
         print("=" * 60)
         print("✓ BUILD COMPLETE")
         print("=" * 60 + "\n")
@@ -235,87 +288,50 @@ def main():
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
-  python meowl.py                    # Run in dev mode
-  python meowl.py --run              # Run built application
-  python meowl.py --rebuild          # Full rebuild (exe on Windows, deb on Linux, dmg on macOS)
-  python meowl.py --rebuild exe      # Rebuild as exe (Windows)
-  python meowl.py --rebuild deb      # Rebuild as deb (Linux)
-  python meowl.py --rebuild rpm      # Rebuild as rpm (Linux)
-  python meowl.py --rebuild dmg      # Rebuild as dmg (macOS)
-  python meowl.py --rebuild appimage # Rebuild as AppImage (Linux)
-  python meowl.py --clean            # Clean build artifacts
-        """
+  python3 meowl.py                    # Run built app (builds automatically if needed)
+  python3 meowl.py --dev              # Run in development mode
+  python3 meowl.py --headless         # Run proxy + API without GUI window
+  python3 meowl.py --rebuild          # Full rebuild for current OS
+  python3 meowl.py --clean            # Clean compiled binaries
+        """,
     )
-    
-    parser.add_argument(
-        "--rebuild",
-        nargs="?",
-        const="default",
-        help="Perform full rebuild with optional format (exe, deb, rpm, dmg, appimage)"
-    )
-    parser.add_argument(
-        "--run",
-        action="store_true",
-        help="Run the built application"
-    )
-    parser.add_argument(
-        "--clean",
-        action="store_true",
-        help="Clean build artifacts"
-    )
-    parser.add_argument(
-        "--frontend-only",
-        action="store_true",
-        help="Build frontend only"
-    )
-    parser.add_argument(
-        "--backend-only",
-        action="store_true",
-        help="Build backend only"
-    )
-    
+
+    parser.add_argument("--rebuild", nargs="?", const="default", help="Perform full rebuild (exe, deb, rpm, dmg, appimage)")
+    parser.add_argument("--run", action="store_true", help="Run the built application")
+    parser.add_argument("--dev", action="store_true", help="Run in development mode")
+    parser.add_argument("--headless", action="store_true", help="Run built app in headless mode (no GUI)")
+    parser.add_argument("--clean", action="store_true", help="Clean compiled build artifacts")
+    parser.add_argument("--frontend-only", action="store_true", help="Build frontend only")
+    parser.add_argument("--backend-only", action="store_true", help="Build backend only")
+
     args = parser.parse_args()
-    
     builder = MeowlBuilder()
-    
-    # Determine output format
-    output_format = "exe"
+
+    output_format = "default"
     if args.rebuild and args.rebuild != "default":
         output_format = args.rebuild
     elif args.rebuild == "default":
-        # Use platform-specific default
         if builder.os_type == "Windows":
             output_format = "exe"
         elif builder.os_type == "Darwin":
             output_format = "dmg"
-        elif builder.os_type == "Linux":
-            output_format = "deb"
-    
-    # Execute requested action
+        else:
+            output_format = "linux"
+
     if args.clean:
         builder.clean()
     elif args.rebuild is not None:
-        success = builder.rebuild(output_format)
-        sys.exit(0 if success else 1)
-    elif args.run:
-        success = builder.run_built()
-        sys.exit(0 if success else 1)
+        sys.exit(0 if builder.rebuild(output_format) else 1)
+    elif args.dev:
+        sys.exit(0 if builder.run_dev() else 1)
     elif args.frontend_only:
-        if not builder.check_dependencies():
-            sys.exit(1)
-        if not builder.install_frontend_deps():
-            sys.exit(1)
-        if not builder.build_frontend():
-            sys.exit(1)
+        ok = builder.check_dependencies() and builder.build_frontend()
+        sys.exit(0 if ok else 1)
     elif args.backend_only:
-        if not builder.check_dependencies():
-            sys.exit(1)
-        if not builder.build_backend(output_format):
-            sys.exit(1)
+        ok = builder.check_dependencies() and builder.build_backend(output_format)
+        sys.exit(0 if ok else 1)
     else:
-        # Default: run built application
-        success = builder.run_built()
-        sys.exit(0 if success else 1)
+        sys.exit(0 if builder.run_built(headless=args.headless) else 1)
 
 
 if __name__ == "__main__":

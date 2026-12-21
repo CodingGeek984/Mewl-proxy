@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
 import { useProxyWebsocket } from "@/lib/proxy-store"
+import * as api from "@/lib/backend-api"
 import type { TrafficEvent, SearchLocation, InteractionScope, SearchConfig, FilterConfig, Rule } from "@/types/proxy"
 import { formatProtocol, buildURL, copyText, toCurlWin } from "@/components/proxy/modules/traffic-table"
 import { getUniversalCopyItems } from "@/components/proxy/modules/traffic-utils"
@@ -219,8 +220,7 @@ export function ContextMenu({ ctx, onClose, selectedUids, allData }: {
 
   async function doResend() {
     try {
-      // @ts-ignore
-      await window.go.backend.App.ResendRequest(r.request_raw, r.host, r.tls)
+      await api.resendRequest(r.request_raw, r.host, r.tls)
     } catch {
       copyText(toCurlWin(r))
     }
@@ -247,7 +247,7 @@ export function ContextMenu({ ctx, onClose, selectedUids, allData }: {
 
   return (
     <div ref={ref} style={menuStyle}
-      className="relative bg-[var(--tokyo-panel)]/85 border border-[var(--tokyo-border-cyan)] text-[var(--tokyo-cyan)] rounded-md shadow-[0_0_20px_rgba(0,240,255,0.1)] py-1.5 backdrop-blur-xl">
+      className="relative bg-[#17171A] border border-[#27272A] text-[#F4F4F5] rounded-md py-1.5">
       {isBulk && (
         <div className="px-3 py-1 mb-1 border-b border-[var(--tokyo-border-cyan)] text-[10px] text-[var(--tokyo-magenta)] font-mono font-bold tracking-wider">
           {count} items selected
@@ -345,8 +345,8 @@ export function FilterPanel({ config, onChange, onClose }: { config: FilterConfi
         <div className="space-y-4">
           <div className="space-y-2">
             <h4 className="font-bold border-b border-border/50 pb-1 text-muted-foreground uppercase tracking-widest text-[9px] mb-2">Filter by request type</h4>
-            <div className="flex items-center space-x-2"><Checkbox checked={config.reqHasResponse} onCheckedChange={(v) => onChange({ ...config, reqHasResponse: !!v })} className="scale-[0.8] origin-left border-muted-foreground/50 data-[state=checked]:bg-sky-500 data-[state=checked]:border-sky-500" /><Label className="text-[11px] cursor-pointer text-muted-foreground/80 hover:text-foreground transition-colors" onClick={() => onChange({ ...config, reqHasResponse: !config.reqHasResponse })}>Show only items with responses</Label></div>
-            <div className="flex items-center space-x-2"><Checkbox checked={config.reqHasParams} onCheckedChange={(v) => onChange({ ...config, reqHasParams: !!v })} className="scale-[0.8] origin-left border-muted-foreground/50 data-[state=checked]:bg-sky-500 data-[state=checked]:border-sky-500" /><Label className="text-[11px] cursor-pointer text-muted-foreground/80 hover:text-foreground transition-colors" onClick={() => onChange({ ...config, reqHasParams: !config.reqHasParams })}>Show only requests with parameters</Label></div>
+            <div className="flex items-center space-x-2"><Checkbox checked={config.reqHasResponse} onCheckedChange={(v) => onChange({ ...config, reqHasResponse: !!v })} className="scale-[0.8] origin-left border-muted-foreground/50 data-[state=checked]:bg-[#D946EF] data-[state=checked]:border-[#D946EF]" /><Label className="text-[11px] cursor-pointer text-muted-foreground/80 hover:text-foreground transition-colors" onClick={() => onChange({ ...config, reqHasResponse: !config.reqHasResponse })}>Show only items with responses</Label></div>
+            <div className="flex items-center space-x-2"><Checkbox checked={config.reqHasParams} onCheckedChange={(v) => onChange({ ...config, reqHasParams: !!v })} className="scale-[0.8] origin-left border-muted-foreground/50 data-[state=checked]:bg-[#D946EF] data-[state=checked]:border-[#D946EF]" /><Label className="text-[11px] cursor-pointer text-muted-foreground/80 hover:text-foreground transition-colors" onClick={() => onChange({ ...config, reqHasParams: !config.reqHasParams })}>Show only requests with parameters</Label></div>
           </div>
           <div className="space-y-2">
             <h4 className="font-bold border-b border-border/50 pb-1 text-muted-foreground uppercase tracking-widest text-[9px] mb-2 mt-4">Filter by status code</h4>
@@ -359,33 +359,33 @@ export function FilterPanel({ config, onChange, onClose }: { config: FilterConfi
         <div className="space-y-4">
           <div className="space-y-2">
             <h4 className="font-bold border-b border-border/50 pb-1 text-muted-foreground uppercase tracking-widest text-[9px] mb-2">Filter by method</h4>
-            <div className="flex items-center space-x-2"><Checkbox checked={config.methodGet} onCheckedChange={(v) => onChange({ ...config, methodGet: !!v })} className="scale-[0.8] origin-left border-muted-foreground/50 data-[state=checked]:bg-sky-500 data-[state=checked]:border-sky-500" /><Label className="text-[11px] cursor-pointer font-bold text-emerald-400" onClick={() => onChange({ ...config, methodGet: !config.methodGet })}>GET</Label></div>
-            <div className="flex items-center space-x-2"><Checkbox checked={config.methodPost} onCheckedChange={(v) => onChange({ ...config, methodPost: !!v })} className="scale-[0.8] origin-left border-muted-foreground/50 data-[state=checked]:bg-sky-500 data-[state=checked]:border-sky-500" /><Label className="text-[11px] cursor-pointer font-bold text-[var(--accent)]" onClick={() => onChange({ ...config, methodPost: !config.methodPost })}>POST</Label></div>
-            <div className="flex items-center space-x-2"><Checkbox checked={config.methodPut} onCheckedChange={(v) => onChange({ ...config, methodPut: !!v })} className="scale-[0.8] origin-left border-muted-foreground/50 data-[state=checked]:bg-sky-500 data-[state=checked]:border-sky-500" /><Label className="text-[11px] cursor-pointer font-bold text-orange-400" onClick={() => onChange({ ...config, methodPut: !config.methodPut })}>PUT</Label></div>
-            <div className="flex items-center space-x-2"><Checkbox checked={config.methodDelete} onCheckedChange={(v) => onChange({ ...config, methodDelete: !!v })} className="scale-[0.8] origin-left border-muted-foreground/50 data-[state=checked]:bg-sky-500 data-[state=checked]:border-sky-500" /><Label className="text-[11px] cursor-pointer font-bold text-red-500" onClick={() => onChange({ ...config, methodDelete: !config.methodDelete })}>DELETE</Label></div>
-            <div className="flex items-center space-x-2"><Checkbox checked={config.methodOptions} onCheckedChange={(v) => onChange({ ...config, methodOptions: !!v })} className="scale-[0.8] origin-left border-muted-foreground/50 data-[state=checked]:bg-sky-500 data-[state=checked]:border-sky-500" /><Label className="text-[11px] cursor-pointer font-bold text-purple-400" onClick={() => onChange({ ...config, methodOptions: !config.methodOptions })}>OPTIONS</Label></div>
+            <div className="flex items-center space-x-2"><Checkbox checked={config.methodGet} onCheckedChange={(v) => onChange({ ...config, methodGet: !!v })} className="scale-[0.8] origin-left border-muted-foreground/50 data-[state=checked]:bg-[#D946EF] data-[state=checked]:border-[#D946EF]" /><Label className="text-[11px] cursor-pointer font-bold text-emerald-400" onClick={() => onChange({ ...config, methodGet: !config.methodGet })}>GET</Label></div>
+            <div className="flex items-center space-x-2"><Checkbox checked={config.methodPost} onCheckedChange={(v) => onChange({ ...config, methodPost: !!v })} className="scale-[0.8] origin-left border-muted-foreground/50 data-[state=checked]:bg-[#D946EF] data-[state=checked]:border-[#D946EF]" /><Label className="text-[11px] cursor-pointer font-bold text-[var(--accent)]" onClick={() => onChange({ ...config, methodPost: !config.methodPost })}>POST</Label></div>
+            <div className="flex items-center space-x-2"><Checkbox checked={config.methodPut} onCheckedChange={(v) => onChange({ ...config, methodPut: !!v })} className="scale-[0.8] origin-left border-muted-foreground/50 data-[state=checked]:bg-[#D946EF] data-[state=checked]:border-[#D946EF]" /><Label className="text-[11px] cursor-pointer font-bold text-orange-400" onClick={() => onChange({ ...config, methodPut: !config.methodPut })}>PUT</Label></div>
+            <div className="flex items-center space-x-2"><Checkbox checked={config.methodDelete} onCheckedChange={(v) => onChange({ ...config, methodDelete: !!v })} className="scale-[0.8] origin-left border-muted-foreground/50 data-[state=checked]:bg-[#D946EF] data-[state=checked]:border-[#D946EF]" /><Label className="text-[11px] cursor-pointer font-bold text-red-500" onClick={() => onChange({ ...config, methodDelete: !config.methodDelete })}>DELETE</Label></div>
+            <div className="flex items-center space-x-2"><Checkbox checked={config.methodOptions} onCheckedChange={(v) => onChange({ ...config, methodOptions: !!v })} className="scale-[0.8] origin-left border-muted-foreground/50 data-[state=checked]:bg-[#D946EF] data-[state=checked]:border-[#D946EF]" /><Label className="text-[11px] cursor-pointer font-bold text-purple-400" onClick={() => onChange({ ...config, methodOptions: !config.methodOptions })}>OPTIONS</Label></div>
           </div>
         </div>
         <div className="space-y-4">
           <div className="space-y-2">
             <h4 className="font-bold border-b border-border/50 pb-1 text-muted-foreground uppercase tracking-widest text-[9px] mb-2">Filter by MIME type</h4>
-            <div className="flex items-center space-x-2"><Checkbox checked={config.mimeHtml} onCheckedChange={(v) => onChange({ ...config, mimeHtml: !!v })} className="scale-[0.8] origin-left border-muted-foreground/50 data-[state=checked]:bg-sky-500 data-[state=checked]:border-sky-500" /><Label className="text-[11px] cursor-pointer" onClick={() => onChange({ ...config, mimeHtml: !config.mimeHtml })}>HTML</Label></div>
-            <div className="flex items-center space-x-2"><Checkbox checked={config.mimeJson} onCheckedChange={(v) => onChange({ ...config, mimeJson: !!v })} className="scale-[0.8] origin-left border-muted-foreground/50 data-[state=checked]:bg-sky-500 data-[state=checked]:border-sky-500" /><Label className="text-[11px] cursor-pointer" onClick={() => onChange({ ...config, mimeJson: !config.mimeJson })}>JSON</Label></div>
-            <div className="flex items-center space-x-2"><Checkbox checked={config.mimeCss} onCheckedChange={(v) => onChange({ ...config, mimeCss: !!v })} className="scale-[0.8] origin-left border-muted-foreground/50 data-[state=checked]:bg-sky-500 data-[state=checked]:border-sky-500" /><Label className="text-[11px] cursor-pointer" onClick={() => onChange({ ...config, mimeCss: !config.mimeCss })}>CSS / JS</Label></div>
-            <div className="flex items-center space-x-2"><Checkbox checked={config.mimeImages} onCheckedChange={(v) => onChange({ ...config, mimeImages: !!v })} className="scale-[0.8] origin-left border-muted-foreground/50 data-[state=checked]:bg-sky-500 data-[state=checked]:border-sky-500" /><Label className="text-[11px] cursor-pointer" onClick={() => onChange({ ...config, mimeImages: !config.mimeImages })}>Images</Label></div>
-            <div className="flex items-center space-x-2"><Checkbox checked={config.mimeOther} onCheckedChange={(v) => onChange({ ...config, mimeOther: !!v })} className="scale-[0.8] origin-left border-muted-foreground/50 data-[state=checked]:bg-sky-500 data-[state=checked]:border-sky-500" /><Label className="text-[11px] cursor-pointer" onClick={() => onChange({ ...config, mimeOther: !config.mimeOther })}>Other text</Label></div>
+            <div className="flex items-center space-x-2"><Checkbox checked={config.mimeHtml} onCheckedChange={(v) => onChange({ ...config, mimeHtml: !!v })} className="scale-[0.8] origin-left border-muted-foreground/50 data-[state=checked]:bg-[#D946EF] data-[state=checked]:border-[#D946EF]" /><Label className="text-[11px] cursor-pointer" onClick={() => onChange({ ...config, mimeHtml: !config.mimeHtml })}>HTML</Label></div>
+            <div className="flex items-center space-x-2"><Checkbox checked={config.mimeJson} onCheckedChange={(v) => onChange({ ...config, mimeJson: !!v })} className="scale-[0.8] origin-left border-muted-foreground/50 data-[state=checked]:bg-[#D946EF] data-[state=checked]:border-[#D946EF]" /><Label className="text-[11px] cursor-pointer" onClick={() => onChange({ ...config, mimeJson: !config.mimeJson })}>JSON</Label></div>
+            <div className="flex items-center space-x-2"><Checkbox checked={config.mimeCss} onCheckedChange={(v) => onChange({ ...config, mimeCss: !!v })} className="scale-[0.8] origin-left border-muted-foreground/50 data-[state=checked]:bg-[#D946EF] data-[state=checked]:border-[#D946EF]" /><Label className="text-[11px] cursor-pointer" onClick={() => onChange({ ...config, mimeCss: !config.mimeCss })}>CSS / JS</Label></div>
+            <div className="flex items-center space-x-2"><Checkbox checked={config.mimeImages} onCheckedChange={(v) => onChange({ ...config, mimeImages: !!v })} className="scale-[0.8] origin-left border-muted-foreground/50 data-[state=checked]:bg-[#D946EF] data-[state=checked]:border-[#D946EF]" /><Label className="text-[11px] cursor-pointer" onClick={() => onChange({ ...config, mimeImages: !config.mimeImages })}>Images</Label></div>
+            <div className="flex items-center space-x-2"><Checkbox checked={config.mimeOther} onCheckedChange={(v) => onChange({ ...config, mimeOther: !!v })} className="scale-[0.8] origin-left border-muted-foreground/50 data-[state=checked]:bg-[#D946EF] data-[state=checked]:border-[#D946EF]" /><Label className="text-[11px] cursor-pointer" onClick={() => onChange({ ...config, mimeOther: !config.mimeOther })}>Other text</Label></div>
           </div>
         </div>
         <div className="space-y-4">
           <div className="space-y-2">
             <h4 className="font-bold border-b border-border/50 pb-1 text-muted-foreground uppercase tracking-widest text-[9px] mb-2">Filter by extension</h4>
             <Label className="text-[10px] text-muted-foreground/60 whitespace-normal block mt-1 tracking-wider uppercase">Hide if matches:</Label>
-            <Input className="h-7 text-[10px] font-mono mt-2 w-full bg-background border-border/50 focus-visible:ring-sky-500/50" placeholder="js, gif, jpg, png, css" value={config.hideExtensions} onChange={e => onChange({ ...config, hideExtensions: e.target.value })} />
+            <Input className="h-7 text-[10px] font-mono mt-2 w-full bg-background border-border/50 focus-visible:ring-[#D946EF]/40 focus-visible:border-[#D946EF]" placeholder="js, gif, jpg, png, css" value={config.hideExtensions} onChange={e => onChange({ ...config, hideExtensions: e.target.value })} />
           </div>
           <div className="space-y-2">
             <h4 className="font-bold border-b border-border/50 pb-1 text-muted-foreground uppercase tracking-widest text-[9px] mb-2 mt-4">Filter by listener</h4>
             <Label className="text-[10px] text-muted-foreground/60 block mt-1 tracking-wider uppercase">Local port:</Label>
-            <Input className="h-7 text-[11px] font-mono mt-2 w-full bg-background max-w-[100px] border-border/50 focus-visible:ring-sky-500/50" placeholder="e.g. 8080" value={config.listenerPort} onChange={e => onChange({ ...config, listenerPort: e.target.value })} />
+            <Input className="h-7 text-[11px] font-mono mt-2 w-full bg-background max-w-[100px] border-border/50 focus-visible:ring-[#D946EF]/40 focus-visible:border-[#D946EF]" placeholder="e.g. 8080" value={config.listenerPort} onChange={e => onChange({ ...config, listenerPort: e.target.value })} />
           </div>
         </div>
       </div>
@@ -432,7 +432,7 @@ export function SearchSettingsPanel({ config, onChange, isFilterOnly, onFilterCh
   }
 
   return (
-    <div className="p-3 w-64 space-y-4 text-xs select-none bg-[var(--tokyo-panel)]/85 border border-[var(--tokyo-border-cyan)] text-[var(--tokyo-cyan)] rounded-md shadow-[0_0_20px_rgba(0,240,255,0.1)] overflow-hidden backdrop-blur-xl">
+    <div className="p-3 w-64 space-y-4 text-xs select-none bg-[#17171A] border border-[#27272A] text-[#F4F4F5] rounded-md overflow-hidden">
       <div>
         <p className="text-[10px] uppercase tracking-wider text-[var(--tokyo-magenta)] mb-2 font-bold opacity-80">Search Location</p>
         <div className="flex gap-1 flex-wrap">

@@ -46,6 +46,21 @@
 
 ## 🛠️ Установка и запуск
 
+### Быстрая установка (готовое приложение)
+
+**Linux / macOS:**
+```bash
+curl -fsSL https://raw.githubusercontent.com/CodingGeek984/Mewl-proxy/main/install.sh | bash
+```
+
+**Windows (PowerShell):**
+```powershell
+irm https://raw.githubusercontent.com/CodingGeek984/Mewl-proxy/main/install.ps1 | iex
+```
+
+> Скрипт скачает последний релиз из GitHub Releases и установит приложение.
+> Для Linux нужны runtime-зависимости WebKit/GTK (например: `sudo apt install libgtk-3-0 libwebkit2gtk-4.0-37`).
+
 ### Требования (Prerequisites)
 
 Для сборки и запуска Meowl из исходников вам понадобятся:
@@ -61,8 +76,8 @@
 
 1. **Склонируйте репозиторий:**
    ```bash
-   git clone https://github.com/your-username/meowl.git
-   cd meowl
+   git clone https://github.com/CodingGeek984/Mewl-proxy.git
+   cd Mewl-proxy
    ```
 
 2. **Установите зависимости фронтенда:**
@@ -150,6 +165,21 @@ Instead of dealing with clunky, outdated Java interfaces, Meowl offers a cinemat
 
 ## 🛠️ Installation
 
+### Quick Install (prebuilt app)
+
+**Linux / macOS:**
+```bash
+curl -fsSL https://raw.githubusercontent.com/CodingGeek984/Mewl-proxy/main/install.sh | bash
+```
+
+**Windows (PowerShell):**
+```powershell
+irm https://raw.githubusercontent.com/CodingGeek984/Mewl-proxy/main/install.ps1 | iex
+```
+
+> The script downloads the latest release from GitHub Releases and installs the app.
+> On Linux you need WebKit/GTK runtime deps (e.g. `sudo apt install libgtk-3-0 libwebkit2gtk-4.0-37`).
+
 ### Prerequisites
 
 To build and run Meowl from source, you need to have the following installed on your system:
@@ -165,8 +195,8 @@ To build and run Meowl from source, you need to have the following installed on 
 
 1. **Clone the repository:**
    ```bash
-   git clone https://github.com/your-username/meowl.git
-   cd meowl
+   git clone https://github.com/CodingGeek984/Mewl-proxy.git
+   cd Mewl-proxy
    ```
 
 2. **Install Frontend Dependencies:**

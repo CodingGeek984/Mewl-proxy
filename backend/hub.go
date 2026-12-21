@@ -75,8 +75,17 @@ func ServeWs(hub *Hub, w http.ResponseWriter, r *http.Request) {
 	}
 	hub.Register <- conn
 
-	// Initial connect payload
+	// Initial connect payload + current intercept state
 	conn.WriteJSON(WSMessage{Type: "connected"})
+	intEnabled, reqBP, resBP := GetInterceptState()
+	conn.WriteJSON(WSMessage{
+		Type: "intercept_state",
+		Data: map[string]interface{}{
+			"enabled":            intEnabled,
+			"requestBreakpoint":  reqBP,
+			"responseBreakpoint": resBP,
+		},
+	})
 
 	go func() {
 		defer func() {

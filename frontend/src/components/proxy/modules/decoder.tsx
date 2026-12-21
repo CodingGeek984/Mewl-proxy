@@ -5,6 +5,34 @@ import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable"
 
+function utf8ToBase64(text: string): string {
+  const bytes = new TextEncoder().encode(text)
+  let binary = ""
+  bytes.forEach(b => { binary += String.fromCharCode(b) })
+  return btoa(binary)
+}
+
+function base64ToUtf8(b64: string): string {
+  const binary = atob(b64.trim())
+  const bytes = Uint8Array.from(binary, c => c.charCodeAt(0))
+  return new TextDecoder().decode(bytes)
+}
+
+function htmlEncode(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;")
+}
+
+function htmlDecode(text: string): string {
+  const el = document.createElement("textarea")
+  el.innerHTML = text
+  return el.value
+}
+
 export function DecoderModule() {
   const [inputText, setInputText] = useState("")
   const [outputText, setOutputText] = useState("")
@@ -12,22 +40,32 @@ export function DecoderModule() {
 
   const processText = (text: string, action: string, type: string) => {
     try {
-      let result = text
       if (action === "encode") {
-        if (type === "base64") result = btoa(text)
-        else if (type === "url") result = encodeURIComponent(text)
-        else if (type === "hex") result = Array.from(text).map(c => c.charCodeAt(0).toString(16).padStart(2, '0')).join('')
-      } else if (action === "decode") {
-        if (type === "base64") result = atob(text)
-        else if (type === "url") result = decodeURIComponent(text)
-        else if (type === "hex") {
-          const hexes = text.match(/.{1,2}/g) || []
-          result = hexes.map(h => String.fromCharCode(parseInt(h, 16))).join('')
+        if (type === "base64") return utf8ToBase64(text)
+        if (type === "url") return encodeURIComponent(text)
+        if (type === "hex") {
+          return Array.from(new TextEncoder().encode(text))
+            .map(b => b.toString(16).padStart(2, "0"))
+            .join("")
         }
+        if (type === "html") return htmlEncode(text)
+      } else if (action === "decode") {
+        if (type === "base64") return base64ToUtf8(text)
+        if (type === "url") return decodeURIComponent(text)
+        if (type === "hex") {
+          const clean = text.replace(/[^0-9a-fA-F]/g, "")
+          if (clean.length % 2 !== 0) return "Error: odd hex length"
+          const bytes = new Uint8Array(clean.length / 2)
+          for (let i = 0; i < clean.length; i += 2) {
+            bytes[i / 2] = parseInt(clean.slice(i, i + 2), 16)
+          }
+          return new TextDecoder().decode(bytes)
+        }
+        if (type === "html") return htmlDecode(text)
       }
-      return result
-    } catch (e) {
-      return "Error processing text"
+      return text
+    } catch (e: any) {
+      return `Error processing text: ${e?.message || e}`
     }
   }
 
@@ -39,33 +77,49 @@ export function DecoderModule() {
 
   const smartDecode = () => {
     let current = inputText.trim()
-    let chain: string[] = []
+    const chain: string[] = []
     let changed = true
     let safety = 0
 
     while (changed && safety < 5) {
       changed = false
       safety++
-      
+
       // Try URL Decode
-      if (current.includes('%') && /%[0-9a-fA-F]{2}/.test(current)) {
+      if (current.includes("%") && /%[0-9a-fA-F]{2}/.test(current)) {
         try {
           const dec = decodeURIComponent(current)
           if (dec !== current) { current = dec; chain.push("URL Decode"); changed = true; continue }
-        } catch(e){}
+        } catch { /* ignore */ }
       }
-      // Try Base64 Decode (basic heuristic: no spaces, matches b64 charset, length multiple of 4, ends with =)
+
+      // Try HTML Entity Decode
+      if (/&(#\d+|#x[0-9a-fA-F]+|[a-zA-Z]+);/.test(current)) {
+        const dec = htmlDecode(current)
+        if (dec !== current) { current = dec; chain.push("HTML Decode"); changed = true; continue }
+      }
+
+      // Try Hex Decode (even length, at least 6 hex chars, decodes to printable text)
+      if (/^[0-9a-fA-F]{6,}$/.test(current) && current.length % 2 === 0) {
+        try {
+          const dec = processText(current, "decode", "hex")
+          if (/^[\x20-\x7E\n\r\t]+$/.test(dec)) {
+            current = dec; chain.push("Hex Decode"); changed = true; continue
+          }
+        } catch { /* ignore */ }
+      }
+
+      // Try Base64 Decode
       if (/^[a-zA-Z0-9+/]+={0,2}$/.test(current) && current.length % 4 === 0 && current.length > 0) {
         try {
-          const dec = atob(current)
-          // Simple heuristic to check if it's binary or readable string
+          const dec = base64ToUtf8(current)
           if (/^[\x20-\x7E\n\r\t]+$/.test(dec)) {
             current = dec; chain.push("Base64 Decode"); changed = true; continue
           }
-        } catch(e){}
+        } catch { /* ignore */ }
       }
     }
-    
+
     if (chain.length > 0) {
       setOutputText(current)
       setEncodingChain(chain)
@@ -95,7 +149,7 @@ export function DecoderModule() {
             <div className="flex items-center justify-between px-3 py-1.5 border-b border-[var(--tokyo-border-cyan)] bg-[var(--tokyo-panel-2)] shrink-0">
               <span className="text-[10px] font-bold uppercase tracking-widest text-[var(--tokyo-cyan)]">Input</span>
               <div className="flex items-center gap-1">
-                <Button variant="outline" size="sm" onClick={smartDecode} className="h-6 text-[9px] bg-[var(--tokyo-green-soft)] text-[var(--tokyo-green)] border-[var(--tokyo-border-green)] uppercase mr-2 shadow-[0_0_10px_rgba(0,255,102,0.2)]">
+                <Button variant="outline" size="sm" onClick={smartDecode} className="cta-accent h-6 text-[9px] uppercase mr-2 rounded">
                   <Zap className="size-3 mr-1" /> Smart Decode
                 </Button>
                 <DropdownMenu>
@@ -110,7 +164,7 @@ export function DecoderModule() {
                     ))}
                   </DropdownMenuContent>
                 </DropdownMenu>
-                
+
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button variant="outline" size="sm" className="h-6 text-[9px] bg-[var(--tokyo-magenta-soft)] text-[var(--tokyo-magenta)] border-[var(--tokyo-border-magenta)] uppercase">
@@ -125,7 +179,7 @@ export function DecoderModule() {
                 </DropdownMenu>
               </div>
             </div>
-            <textarea 
+            <textarea
               value={inputText}
               onChange={e => setInputText(e.target.value)}
               className="flex-1 w-full bg-transparent p-3 text-[11px] font-mono text-[var(--foreground)] outline-none resize-none"
@@ -150,7 +204,7 @@ export function DecoderModule() {
                 <Copy className="size-3 mr-1" /> Copy
               </Button>
             </div>
-            <textarea 
+            <textarea
               value={outputText}
               readOnly
               className="flex-1 w-full bg-transparent p-3 text-[11px] font-mono text-[var(--foreground-muted)] outline-none resize-none"

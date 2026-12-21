@@ -44,6 +44,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Inspector } from "@/components/proxy/inspector"
 import { useProxyWebsocket } from "@/lib/proxy-store"
+import * as api from "@/lib/backend-api"
 import { copyText, toCurlWin, getUniversalCopyItems, type CopyableReq } from "@/components/proxy/modules/traffic-utils"
 import { CyberPanel } from "@/components/proxy/ui/cyber-panel"
 import { MonoInput } from "@/components/proxy/ui/mono-input"
@@ -574,16 +575,16 @@ export function RepeaterModule() {
     const start = Date.now()
 
     try {
-      // @ts-ignore
-      const resp = await window.go.backend.App.ResendRequest(finalReq, host, tls)
+      const resp = await api.resendRequest(finalReq, host, tls)
       const duration = Date.now() - start
 
       let nextReq = finalReq
       if (storeCookie) {
-        const respHeaders = resp.split('\n\n')[0].split('\n')
+        const normalizedResp = resp.replace(/\r\n/g, '\n')
+        const respHeaders = normalizedResp.split('\n\n')[0].split('\n')
         const setCookies = respHeaders.filter((h: string) => h.toLowerCase().startsWith('set-cookie:'))
         if (setCookies.length > 0) {
-          const newCookies = setCookies.map((c: string) => c.split(':')[1].trim().split(';')[0])
+          const newCookies = setCookies.map((c: string) => c.slice(c.indexOf(':') + 1).trim().split(';')[0])
           const reqLines = nextReq.split('\n')
           const cookieIdx = reqLines.findIndex((l: string) => l.toLowerCase().startsWith('cookie:'))
           let currentCookies: string[] = []
@@ -738,7 +739,7 @@ export function RepeaterModule() {
                 {/* Send Button */}
                 <Button
                   variant="default"
-                  className="h-7 px-4 bg-[var(--tokyo-magenta-soft)] text-[var(--tokyo-magenta)] hover:bg-[var(--tokyo-magenta)] hover:text-white border border-[var(--tokyo-border-magenta)] disabled:opacity-30 font-black uppercase tracking-[0.1em] text-[10px] transition-all shadow-[0_0_10px_rgba(255,0,170,0.2)] active:scale-95 group/send"
+                  className="cta-accent h-7 px-4 rounded-md uppercase tracking-[0.12em] text-[10px] group/send"
                   onClick={handleSend}
                   disabled={activeSandbox.loading}
                 >

@@ -49,39 +49,39 @@ const themeConfigs: Record<Theme, {
   }
 }> = {
   midnight: {
-    name: 'Midnight',
-    description: 'Deep indigo — cinematic dark',
+    name: 'Obsidian',
+    description: 'Matte graphite — neon magenta',
     isDark: true,
     colors: {
-      accent: '#5E6AD2',
-      accentBright: '#6872D9',
-      accentGlow: 'rgba(94,106,210,0.30)',
-      background: '#0A0A0C',
-      backgroundDeep: '#020203',
-      backgroundBase: '#050506',
-      backgroundElevated: '#0A0A0C',
-      foreground: '#EDEDEF',
-      foregroundMuted: '#8A8F98',
-      surface: 'rgba(255,255,255,0.05)',
-      surfaceHover: 'rgba(255,255,255,0.08)',
-      border: 'rgba(255,255,255,0.06)',
-      borderHover: 'rgba(255,255,255,0.10)',
-      borderAccent: 'rgba(94,106,210,0.30)',
-      card: '#111114',
-      muted: '#141417',
-      input: '#0F0F12',
-      sidebar: '#0A0A0C',
-      sidebarAccent: 'rgba(255,255,255,0.05)',
-      statusSuccess: '#4ADE80',
-      statusInfo: '#818CF8',
-      statusWarning: '#FBBF24',
-      statusError: '#F87171',
-      methodGet: '#4ADE80',
-      methodPost: '#818CF8',
-      methodPut: '#FBBF24',
-      methodDelete: '#F87171',
-      methodPatch: '#A78BFA',
-      methodOptions: '#8A8F98',
+      accent: '#D946EF',
+      accentBright: '#E879F9',
+      accentGlow: 'rgba(217,70,239,0.12)',
+      background: '#111113',
+      backgroundDeep: '#111113',
+      backgroundBase: '#111113',
+      backgroundElevated: '#17171A',
+      foreground: '#F4F4F5',
+      foregroundMuted: '#A1A1AA',
+      surface: '#1E1E22',
+      surfaceHover: '#222226',
+      border: '#27272A',
+      borderHover: '#2E2E32',
+      borderAccent: 'rgba(217,70,239,0.45)',
+      card: '#17171A',
+      muted: '#131316',
+      input: '#1E1E22',
+      sidebar: '#111113',
+      sidebarAccent: '#1E1E22',
+      statusSuccess: '#22C55E',
+      statusInfo: '#D946EF',
+      statusWarning: '#E879F9',
+      statusError: '#FF0080',
+      methodGet: '#22C55E',
+      methodPost: '#D946EF',
+      methodPut: '#E879F9',
+      methodDelete: '#FF0080',
+      methodPatch: '#D946EF',
+      methodOptions: '#71717A',
     }
   },
   aurora: {
@@ -294,7 +294,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     root.style.setProperty('--surface', config.colors.surface)
     root.style.setProperty('--surface-hover', config.colors.surfaceHover)
     root.style.setProperty('--foreground-muted', config.colors.foregroundMuted)
-    root.style.setProperty('--foreground-subtle', config.isDark ? 'rgba(255,255,255,0.40)' : 'rgba(0,0,0,0.45)')
+    root.style.setProperty('--foreground-subtle', config.isDark ? '#71717A' : '#71717A')
     root.style.setProperty('--border-default', config.colors.border)
     root.style.setProperty('--border-hover', config.colors.borderHover)
     root.style.setProperty('--border-accent', config.colors.borderAccent)

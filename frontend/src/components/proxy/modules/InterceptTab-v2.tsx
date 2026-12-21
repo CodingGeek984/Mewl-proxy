@@ -207,12 +207,7 @@ export function InterceptTabV2() {
         setEditedRequest(null); setEditedResponse(null)
     }, [selectedUids, lastSelectedUid, editedRequest, intercepts, sendInterceptAction])
 
-    // Auto-disable intercept when both breakpoints off
-    useEffect(() => {
-        if (!requestBreakpoint && !responseBreakpoint && isInterceptEnabled) {
-            setIsInterceptEnabled(false)
-        }
-    }, [requestBreakpoint, responseBreakpoint, isInterceptEnabled, setIsInterceptEnabled])
+    // Breakpoint <-> intercept coupling is handled centrally in useProxyIntercepts
 
     return (
         <div className="flex h-full flex-col overflow-hidden">
@@ -224,7 +219,7 @@ export function InterceptTabV2() {
                     {/* Left: Toggle Mini-Buttons */}
                     <Button
                         variant={!isInterceptEnabled ? "default" : "outline"}
-                        className={`h-8 px-4 text-xs font-bold uppercase tracking-widest gap-2 transition-all duration-300 ${!isInterceptEnabled ? "bg-[var(--tokyo-green)] text-[#0a0a0f] hover:bg-[var(--tokyo-green)] shadow-[0_0_15px_rgba(0,255,102,0.3)] border-transparent" : "bg-[var(--tokyo-magenta-soft)] text-[var(--tokyo-magenta)] border-[var(--tokyo-border-magenta)] hover:bg-[var(--tokyo-magenta-soft)]"}`}
+                        className={`h-8 px-4 text-xs font-semibold uppercase tracking-widest gap-2 transition-colors ${!isInterceptEnabled ? "bg-[#22C55E] text-[#111113] hover:bg-[#22C55E]/90 border-transparent" : "cta-accent"}`}
                         onClick={() => {
                             if (isInterceptEnabled) {
                                 setRequestBreakpoint(false)

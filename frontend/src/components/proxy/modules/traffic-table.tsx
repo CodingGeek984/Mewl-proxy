@@ -129,7 +129,7 @@ export function HeaderCell({ col, width, sortField, sortAsc, onSort, onDragStart
                     )}
                 </div>
             </RContextMenuTrigger>
-            <RContextMenuContent className="text-xs bg-[var(--tokyo-panel)]/85 border-[var(--tokyo-border-cyan)] text-[var(--tokyo-cyan)] shadow-[0_0_20px_rgba(0,240,255,0.1)] backdrop-blur-xl">
+            <RContextMenuContent className="text-xs bg-[#17171A] border-[#27272A] text-[#F4F4F5]">
                 <RContextMenuItem className="text-xs focus:bg-[var(--tokyo-magenta-soft)] focus:text-[var(--tokyo-magenta)] focus:border focus:border-[var(--tokyo-border-magenta)]" onClick={() => onHideColumn(col.key)}>Hide Column: {col.label}</RContextMenuItem>
                 <RContextMenuItem className="text-xs focus:bg-[var(--tokyo-magenta-soft)] focus:text-[var(--tokyo-magenta)] focus:border focus:border-[var(--tokyo-border-magenta)]" onClick={() => onCopyColumnData(col.key)}>Copy Column Data</RContextMenuItem>
             </RContextMenuContent>
@@ -147,7 +147,7 @@ export const VirtualRow = memo(function VirtualRow({
         <div
             data-uid={req._uid}
             style={{ position: "absolute", transform: `translateY(${top}px)`, top: 0, left: 0, right: 0, height: 28, display: "flex", alignItems: "center", contain: "strict", backgroundColor: rowColor }}
-            className={`cursor-pointer border-b border-[var(--tokyo-border-cyan)] transition-all duration-150 font-sans text-[11px] select-none group/row ${isSelected ? "bg-[var(--tokyo-magenta-soft)] text-[var(--tokyo-cyan)] shadow-[inset_2px_0_0_0_var(--tokyo-magenta),0_0_18px_rgba(255,0,170,0.18)]" : index % 2 !== 0 ? "bg-[var(--tokyo-panel-2)] hover:bg-[var(--tokyo-cyan-soft)] text-[var(--tokyo-cyan)]/82" : "bg-[var(--tokyo-panel)] hover:bg-[var(--tokyo-cyan-soft)] text-[var(--tokyo-cyan)]/82"} ${isMatched && !isSelected ? "bg-[var(--tokyo-magenta-soft)] shadow-[inset_1px_0_0_0_var(--tokyo-magenta)]" : ""}`}
+            className={`cursor-pointer border-b border-[#27272A] transition-colors duration-100 font-sans text-[11px] select-none group/row ${isSelected ? "bg-[#D946EF]/12 text-[#FFFFFF] shadow-[inset_2px_0_0_0_#D946EF]" : index % 2 !== 0 ? "bg-[#17171A] hover:bg-[#1E1E22] text-[#A1A1AA]" : "bg-[#131316] hover:bg-[#1E1E22] text-[#A1A1AA]"} ${isMatched && !isSelected ? "bg-[#D946EF]/10 shadow-[inset_2px_0_0_0_#D946EF]" : ""}`}
         >
             {activeCols.map(col => {
                 const w = colWidths[col.key] ?? col.defaultWidth
@@ -177,7 +177,7 @@ export function ColSettingsPanel({ visible, order, onVisibleChange, onOrderChang
         onOrderChange(next); setDragging(null); setOver(null)
     }
     return (
-        <div className="w-56 pb-2 bg-[var(--tokyo-panel)]/85 backdrop-blur-xl rounded-md border border-[var(--tokyo-border-cyan)] text-[var(--tokyo-cyan)] shadow-[0_0_20px_rgba(0,240,255,0.1)] overflow-hidden">
+        <div className="w-56 pb-2 bg-[#17171A] rounded-md border border-[#27272A] text-[#F4F4F5] overflow-hidden">
             <div className="flex items-center justify-between px-3 py-2 border-b border-[var(--tokyo-border-cyan)] bg-transparent">
                 <span className="text-xs font-semibold">Columns</span>
                 <button onClick={onReset} className="text-[10px] text-[var(--tokyo-cyan)]/70 hover:text-[var(--tokyo-magenta)] flex items-center gap-1.5 bg-[var(--tokyo-panel)] hover:bg-[var(--tokyo-magenta-soft)] px-2 py-0.5 rounded border border-[var(--tokyo-border-cyan)] transition-colors"><RotateCcw className="size-2.5" />Reset</button>

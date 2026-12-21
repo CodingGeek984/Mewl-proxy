@@ -177,7 +177,7 @@ function TextEditor({
             if (colonIdx !== -1) {
               const key = line.slice(0, colonIdx)
               const val = line.slice(colonIdx)
-              return `<span class="text-sky-300 font-medium opacity-80">${escapeHtml(key)}</span><span class="text-zinc-100 font-mono">${escapeHtml(val)}</span>`
+              return `<span class="text-[#D946EF] font-medium">${escapeHtml(key)}</span><span class="text-[#F4F4F5] font-mono">${escapeHtml(val)}</span>`
             }
             return escapeHtml(line)
           }).join("\n")

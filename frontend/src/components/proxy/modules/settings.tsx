@@ -18,6 +18,7 @@ import { MonoInput } from "@/components/proxy/ui/mono-input"
 
 // @ts-ignore
 import * as App from "@wailsjs/go/backend/App"
+import * as api from "@/lib/backend-api"
 
 type SettingsSection = "connection" | "ssl" | "matching" | "interface" | "hotkeys" | "about"
 
@@ -28,18 +29,16 @@ function ConnectionSection() {
   const [appliedMsg, setAppliedMsg] = useState(false)
 
   useEffect(() => {
-    if (App.GetProxySettings) {
-      App.GetProxySettings().then((s: any) => {
-        if (s && s.port) setProxyPort(Number(s.port))
-      })
-    }
+    api.getProxySettings().then((s) => {
+      if (s && s.port) setProxyPort(Number(s.port))
+    }).catch(() => {})
   }, [])
 
   const handleApplyPort = async () => {
     setIsApplying(true)
     try {
-      if (App.SetProxySettings) {
-        await App.SetProxySettings(proxyPort)
+      const ok = await api.setProxyPort(proxyPort)
+      if (ok) {
         setAppliedMsg(true)
         setTimeout(() => setAppliedMsg(false), 3000)
       }
@@ -51,11 +50,7 @@ function ConnectionSection() {
   async function handleRestartProxy() {
     setIsRestarting(true)
     try {
-      if (App.RestartProxy) {
-        await App.RestartProxy()
-      } else {
-        await fetch("http://127.0.0.1:8000/api/restart-proxy", { method: "POST" })
-      }
+      await api.restartProxy()
     } catch {
       // ignore
     } finally {
@@ -84,10 +79,9 @@ function ConnectionSection() {
                 onChange={e => setProxyPort(parseInt(e.target.value))}
                 className="h-9 flex-1" 
               />
-              <Button 
-                size="sm" 
-                variant="outline" 
-                className="h-9 px-4 text-[10px] uppercase font-bold tracking-widest border-sky-500/30 text-[var(--accent)] hover:bg-sky-500/10"
+              <Button
+                size="sm"
+                className="cta-accent h-9 px-4 text-[10px] uppercase tracking-widest rounded-md"
                 onClick={handleApplyPort}
                 disabled={isApplying}
               >
@@ -131,27 +125,28 @@ function ConnectionSection() {
 
 function SSLSection() {
   const handleDownloadCA = async () => {
-    if (App.GetCACert) {
-      const pem = await App.GetCACert()
-      const blob = new Blob([pem], { type: 'application/x-x509-ca-cert' })
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = 'meowl_ca.crt'
-      document.body.appendChild(a)
-      a.click()
-      document.body.removeChild(a)
-      URL.revokeObjectURL(url)
-    }
+    const pem = await api.getCACert()
+    if (!pem) return
+    const blob = new Blob([pem], { type: 'application/x-x509-ca-cert' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = 'meowl-ca.pem'
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+    URL.revokeObjectURL(url)
   }
 
   const [caPem, setCaPem] = useState("")
   const [copied, setCopied] = useState(false)
+  const [verifyUpstreamTLS, setVerifyUpstreamTLS] = useState(false)
+  const [minTLS12, setMinTLS12] = useState(true)
 
   useEffect(() => {
-    if (App.GetCACert) {
-      App.GetCACert().then(setCaPem)
-    }
+    api.getCACert().then(setCaPem).catch(() => {})
+    api.getSetting("verify_upstream_tls", "false").then(v => setVerifyUpstreamTLS(v === "true")).catch(() => {})
+    api.getSetting("min_tls_12", "true").then(v => setMinTLS12(v === "true")).catch(() => {})
   }, [])
 
   const handleCopyCA = () => {
@@ -161,12 +156,24 @@ function SSLSection() {
   }
 
   const handleRegenerateCA = async () => {
-    if (App.RegenerateCA) {
-      if (confirm("Are you sure you want to regenerate the Root CA? This will invalidate existing intercepted traffic signatures.")) {
-        await App.RegenerateCA()
-        alert("CA regenerated successfully. Please download and re-install it.")
-      }
+    if (confirm("Are you sure you want to regenerate the Root CA? This will invalidate existing intercepted traffic signatures.")) {
+      await api.regenerateCA()
+      const freshPem = await api.getCACert()
+      setCaPem(freshPem)
+      alert("CA regenerated successfully. Please download and re-install it.")
     }
+  }
+
+  const toggleVerifyTLS = async (checked: boolean) => {
+    setVerifyUpstreamTLS(checked)
+    await api.setSetting("verify_upstream_tls", checked ? "true" : "false")
+    await api.restartProxy().catch(() => {})
+  }
+
+  const toggleMinTLS12 = async (checked: boolean) => {
+    setMinTLS12(checked)
+    await api.setSetting("min_tls_12", checked ? "true" : "false")
+    await api.restartProxy().catch(() => {})
   }
 
   return (
@@ -182,21 +189,20 @@ function SSLSection() {
               <p className="text-xs font-bold text-foreground/80">Meowl Root CA</p>
               <p className="text-[10px] text-muted-foreground font-mono mt-1">Status: Trusted for Interception</p>
             </div>
-            <Badge variant="outline" className="text-[9px] uppercase font-bold tracking-widest text-[var(--accent)] border-sky-500/30">Active</Badge>
+            <Badge variant="outline" className="text-[9px] uppercase font-semibold tracking-widest text-[#22C55E] border-[#22C55E]/35 bg-[#22C55E]/10">Active</Badge>
           </div>
           <div className="flex gap-3">
-            <Button 
-              size="sm" 
-              variant="outline" 
-              className="h-9 px-4 text-[10px] uppercase font-bold tracking-widest border-border/40 hover:bg-sky-500/10 hover:text-[var(--accent)]"
+            <Button
+              size="sm"
+              className="cta-accent h-9 px-4 text-[10px] uppercase tracking-widest rounded-md"
               onClick={handleDownloadCA}
             >
               <Download className="size-3.5 mr-2" /> Download CRT
             </Button>
-            <Button 
-              size="sm" 
-              variant="outline" 
-              className="h-9 px-4 text-[10px] uppercase font-bold tracking-widest border-border/40 hover:bg-sky-500/10 hover:text-[var(--accent)]"
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-9 px-4 text-[10px] uppercase font-semibold tracking-widest border-[#27272A] bg-[#1E1E22] text-[#F4F4F5] hover:border-[#D946EF] hover:text-[#E879F9]"
               onClick={handleCopyCA}
             >
               {copied ? <Check className="size-3.5 mr-2 text-emerald-400" /> : <Copy className="size-3.5 mr-2" />}
@@ -218,7 +224,7 @@ function SSLSection() {
                 <pre>{caPem}</pre>
               </ScrollArea>
               <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                <Badge variant="outline" className="text-[8px] bg-background/50 backdrop-blur-sm border-sky-500/30 text-[var(--accent)]">PEM Encoded</Badge>
+                <Badge variant="outline" className="text-[8px] bg-[#131316] border-[#27272A] text-[#D946EF]">PEM Encoded</Badge>
               </div>
             </div>
           )}
@@ -238,14 +244,14 @@ function SSLSection() {
               <Label className="text-xs font-bold text-foreground/80">Verify Certificates</Label>
               <p className="text-[10px] text-muted-foreground whitespace-normal">Reject upstream servers with invalid or expired certs</p>
             </div>
-            <Switch defaultChecked />
+            <Switch checked={verifyUpstreamTLS} onCheckedChange={toggleVerifyTLS} />
           </div>
           <div className="flex items-center justify-between">
             <div className="space-y-0.5">
               <Label className="text-xs font-bold text-foreground/80">Minimal TLS 1.2</Label>
               <p className="text-[10px] text-muted-foreground whitespace-normal">Disallow legacy SSL/TLS versions for security</p>
             </div>
-            <Switch defaultChecked />
+            <Switch checked={minTLS12} onCheckedChange={toggleMinTLS12} />
           </div>
         </div>
       </div>
@@ -315,18 +321,16 @@ function InterfaceSection() {
                     onClick={() => setTheme(t.id)}
                     className="flex flex-col items-center gap-2 rounded-lg border p-3 text-center transition-all duration-200 group"
                     style={{
-                      borderColor: isActive ? t.colors.accent : 'var(--border-default)',
-                      background: isActive ? `${t.colors.accentGlow}` : 'var(--surface)',
-                      boxShadow: isActive ? `0 0 20px ${t.colors.accentGlow}` : 'none',
+                      borderColor: isActive ? '#D946EF' : '#27272A',
+                      background: isActive ? '#1E1E22' : '#131316',
                     }}
                   >
                     {/* Color swatch */}
                     <div
-                      className="size-8 rounded-lg border transition-transform duration-200 group-hover:scale-110"
+                      className="size-8 rounded-md border"
                       style={{
                         background: `linear-gradient(135deg, ${t.colors.background} 0%, ${t.colors.accent} 100%)`,
-                        borderColor: isActive ? t.colors.accent : 'var(--border-default)',
-                        boxShadow: isActive ? `0 0 12px ${t.colors.accentGlow}` : 'none',
+                        borderColor: isActive ? '#D946EF' : '#27272A',
                       }}
                     />
                     <div>
@@ -358,10 +362,10 @@ function InterfaceSection() {
                 className="h-9 flex-1 text-[11px]"
                 readOnly={previewUrl.startsWith("data:")}
               />
-              <Button 
-                size="sm" 
-                variant="outline" 
-                className="h-9 px-3 text-[10px] uppercase font-bold gap-2 border-sky-500/30 text-[var(--accent)] hover:bg-sky-500/10"
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-9 px-3 text-[10px] uppercase font-semibold gap-2 border-[#27272A] bg-[#1E1E22] text-[#F4F4F5] hover:border-[#D946EF] hover:text-[#E879F9]"
                 onClick={handleUploadBg}
               >
                 <UploadCloud className="size-3.5" />
@@ -468,8 +472,8 @@ function AboutSection() {
   return (
     <div className="flex flex-col gap-8 max-w-lg">
       <div className="flex items-center gap-3">
-        <div className="size-12 rounded-xl bg-sky-500/10 border border-[var(--accent)]/20 flex items-center justify-center">
-          <Cat className="size-7 text-[var(--accent)]" />
+        <div className="size-12 rounded-xl bg-[#131316] border border-[#27272A] flex items-center justify-center">
+          <Cat className="size-7 text-[#D946EF]" />
         </div>
         <div>
           <h3 className="text-lg font-bold tracking-tight text-foreground">Meowl</h3>
@@ -484,15 +488,15 @@ function AboutSection() {
         </div>
         <div className="flex justify-between items-center bg-background px-4 py-3">
           <span className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground/80">Build Target</span>
-          <span className="text-[11px] font-mono text-foreground/80">Windows-x64-Wails</span>
+          <span className="text-[11px] font-mono text-foreground/80">Cross-Platform Wails v2</span>
         </div>
         <div className="flex justify-between items-center bg-background px-4 py-3">
           <span className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground/80">Frontend Engine</span>
-          <span className="text-[11px] font-mono text-foreground/80">React 18 / Tailwind v3</span>
+          <span className="text-[11px] font-mono text-foreground/80">React 19 / Vite 7 / Tailwind v4</span>
         </div>
         <div className="flex justify-between items-center bg-background px-4 py-3">
           <span className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground/80">Backend Daemon</span>
-          <span className="text-[11px] font-mono text-foreground/80">Python 3.12 (Twisted/Asy)</span>
+          <span className="text-[11px] font-mono text-foreground/80">Go (goproxy / goja / SQLite WAL)</span>
         </div>
       </div>
 
@@ -540,16 +544,16 @@ export function SettingsModule() {
               <button
                 key={sec.id}
                 className={`flex items-center gap-3 px-3 py-2 text-left rounded-md transition-all group ${
-                  activeSection === sec.id 
-                    ? "bg-sky-500/10 text-[var(--accent)] font-bold" 
-                    : "text-muted-foreground hover:bg-white/5 hover:text-foreground/80"
+                  activeSection === sec.id
+                    ? "bg-[#1E1E22] text-[#D946EF] font-semibold border border-[#2E2E32]"
+                    : "text-[#A1A1AA] hover:bg-[#1E1E22]/60 hover:text-[#F4F4F5] border border-transparent"
                 }`}
                 onClick={() => setActiveSection(sec.id)}
               >
-                <sec.icon className={`size-3.5 ${activeSection === sec.id ? "text-[var(--accent)]" : "text-muted-foreground/40 group-hover:text-muted-foreground"}`} />
+                <sec.icon className={`size-3.5 ${activeSection === sec.id ? "text-[#D946EF]" : "text-[#71717A] group-hover:text-[#A1A1AA]"}`} />
                 <span className="text-[11px] tracking-wide">{sec.label}</span>
                 {activeSection === sec.id && (
-                  <div className="ml-auto size-1 rounded-full bg-[var(--accent)] shadow-[0_0_8px_rgba(14,165,233,0.8)]" />
+                  <div className="ml-auto size-1.5 rounded-full bg-[#D946EF]" />
                 )}
               </button>
             ))}
@@ -563,7 +567,7 @@ export function SettingsModule() {
             <h1 className="text-xl font-bold tracking-tight text-foreground/90 uppercase">
               {sections.find(s => s.id === activeSection)?.label}
             </h1>
-            <p className="text-xs text-muted-foreground mt-2 border-l-2 border-sky-500/30 pl-3">
+            <p className="text-xs text-[#A1A1AA] mt-2 border-l-2 border-[#D946EF] pl-3">
               Configure your environment and service parameters.
             </p>
           </div>

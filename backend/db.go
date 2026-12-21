@@ -3,6 +3,8 @@ package backend
 import (
 	"database/sql"
 	"log"
+	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -20,15 +22,23 @@ var (
 
 // InitDB initializes SQLite with WAL mode for extreme performance without CGO
 func InitDB(path string) {
+	if dir := filepath.Dir(path); dir != "" && dir != "." {
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			log.Fatalf("Failed to create database directory %s: %v", dir, err)
+		}
+	}
+
 	var err error
 	db, err = sql.Open("sqlite", "file:"+path+"?cache=shared&mode=rwc")
 	if err != nil {
 		log.Fatalf("Failed to open SQLite database: %v", err)
 	}
+	db.SetMaxOpenConns(1)
 
 	// High concurrency pragmas
 	db.Exec("PRAGMA journal_mode=WAL;")
 	db.Exec("PRAGMA synchronous=NORMAL;")
+	db.Exec("PRAGMA busy_timeout=5000;")
 	db.Exec("PRAGMA foreign_keys=OFF;")
 
 	_, err = db.Exec(`
@@ -67,8 +77,25 @@ func InitDB(path string) {
 		log.Fatalf("Failed to create settings table: %v", err)
 	}
 
+	_, err = db.Exec(`
+		CREATE TABLE IF NOT EXISTS custom_scripts (
+			id TEXT PRIMARY KEY,
+			name TEXT,
+			description TEXT,
+			code TEXT,
+			enabled BOOLEAN,
+			created_at TEXT
+		)
+	`)
+	if err != nil {
+		log.Fatalf("Failed to create custom_scripts table: %v", err)
+	}
+
 	// Insert default settings
 	db.Exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('follow_proxy_rules', 'true')")
+	db.Exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('proxy_port', '8081')")
+	db.Exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('verify_upstream_tls', 'false')")
+	db.Exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('min_tls_12', 'true')")
 
 	_, err = db.Exec(`
 		CREATE TABLE IF NOT EXISTS traffic (
@@ -244,12 +271,14 @@ func prepareStmt() {
 			uid, id, method, host, path, query, status_code, size, request_size, 
 			latency, mime_type, tls, protocol, lport, rport, source_ip, server_ip, 
 			has_cookie, extension, source, title, tls_issuer, set_cookies, request_raw, response_raw, time,
-			length, payload_request_size, payload_response_size, headers_size, start_time, end_time
+			length, payload_request_size, payload_response_size, headers_size, start_time, end_time,
+			request_headers_size, response_headers_size, url_length
 		) VALUES (
 			?, ?, ?, ?, ?, ?, ?, ?, ?, 
 			?, ?, ?, ?, ?, ?, ?, ?, 
 			?, ?, ?, ?, ?, ?, ?, ?, ?,
-			?, ?, ?, ?, ?, ?
+			?, ?, ?, ?, ?, ?,
+			?, ?, ?
 		)
 	`
 	interceptStmt, err = db.Prepare(interceptQuery)
@@ -387,8 +416,9 @@ func MoveInterceptToHistory(uid string, statusCode int, responseRaw string, requ
 			uid, method, host, path, query, status_code, size, request_size, 
 			latency, mime_type, tls, protocol, lport, rport, source_ip, server_ip, 
 			has_cookie, extension, source, title, tls_issuer, set_cookies, request_raw, response_raw, time,
-			length, payload_request_size, payload_response_size, headers_size, start_time, end_time,
-			request_headers_size, response_headers_size, url_length
+			COALESCE(length, 0), COALESCE(payload_request_size, 0), COALESCE(payload_response_size, 0), COALESCE(headers_size, 0),
+			COALESCE(start_time, ''), COALESCE(end_time, ''),
+			COALESCE(request_headers_size, 0), COALESCE(response_headers_size, 0), COALESCE(url_length, 0)
 		FROM intercepts WHERE uid = ?`, uid).Scan(
 		&t.UID, &t.Method, &t.Host, &t.Path, &t.Query, &t.StatusCode, &t.Size, &t.RequestSize,
 		&t.Latency, &t.MimeType, &t.TLS, &t.Protocol, &t.LPort, &t.RPort, &t.SourceIP, &t.ServerIP,
@@ -437,7 +467,7 @@ func GetIntercepts() []TrafficEvent {
 	}
 	defer rows.Close()
 
-	var results []TrafficEvent
+	results := make([]TrafficEvent, 0)
 	for rows.Next() {
 		var t TrafficEvent
 		err := rows.Scan(
@@ -483,7 +513,7 @@ func GetHistory() []TrafficEvent {
 	}
 	defer rows.Close()
 
-	var results []TrafficEvent
+	results := make([]TrafficEvent, 0)
 	for rows.Next() {
 		var t TrafficEvent
 		err := rows.Scan(
@@ -566,7 +596,7 @@ func GetRules() []Rule {
 	}
 	defer rows.Close()
 
-	var rules []Rule
+	rules := make([]Rule, 0)
 	for rows.Next() {
 		var r Rule
 		err := rows.Scan(&r.ID, &r.Category, &r.Name, &r.Enabled, &r.Type, &r.Scope, &r.Pattern, &r.Replacement, &r.CelExpression, &r.Color, &r.DelayMs, &r.Visible)
@@ -690,6 +720,77 @@ func GetSetting(key string, defaultValue string) string {
 
 // SetSetting saves or updates a setting value
 func SetSetting(key string, value string) error {
+	if db == nil {
+		return nil
+	}
 	_, err := db.Exec("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", key, value)
 	return err
+}
+
+// GetCustomScriptsFromDB retrieves all persisted custom JS scripts.
+func GetCustomScriptsFromDB() []CustomScript {
+	if db == nil {
+		return []CustomScript{}
+	}
+	rows, err := db.Query("SELECT id, coalesce(name, ''), coalesce(description, ''), coalesce(code, ''), coalesce(enabled, 1), coalesce(created_at, '') FROM custom_scripts")
+	if err != nil {
+		log.Printf("Error querying custom scripts: %v", err)
+		return []CustomScript{}
+	}
+	defer rows.Close()
+
+	scripts := make([]CustomScript, 0)
+	for rows.Next() {
+		var s CustomScript
+		if err := rows.Scan(&s.ID, &s.Name, &s.Description, &s.Code, &s.Enabled, &s.CreatedAt); err != nil {
+			log.Printf("Error scanning custom script: %v", err)
+			continue
+		}
+		scripts = append(scripts, s)
+	}
+	return scripts
+}
+
+// SaveCustomScriptsToDB replaces all persisted custom scripts in a transaction.
+func SaveCustomScriptsToDB(scripts []CustomScript) error {
+	if db == nil {
+		return nil
+	}
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	if _, err := tx.Exec("DELETE FROM custom_scripts"); err != nil {
+		return err
+	}
+	stmt, err := tx.Prepare("INSERT INTO custom_scripts (id, name, description, code, enabled, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+	if err != nil {
+		return err
+	}
+	defer stmt.Close()
+
+	for _, s := range scripts {
+		if _, err := stmt.Exec(s.ID, s.Name, s.Description, s.Code, s.Enabled, s.CreatedAt); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// CloseDB closes prepared statements and database connection cleanly.
+func CloseDB() {
+	if insertStmt != nil {
+		insertStmt.Close()
+		insertStmt = nil
+	}
+	if interceptStmt != nil {
+		interceptStmt.Close()
+		interceptStmt = nil
+	}
+	if db != nil {
+		db.Close()
+		db = nil
+	}
 }

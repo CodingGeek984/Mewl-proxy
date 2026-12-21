@@ -5,52 +5,61 @@ import { useProxyWebsocket } from "@/lib/proxy-store"
 
 export function StatusBar() {
   const { isConnected, requests, telemetry } = useProxyWebsocket()
-  const last = requests[requests.length - 1]
+  const last = requests[0]
 
   return (
     <div
-      className="flex h-8 items-center gap-4 px-3 font-mono text-[10px] z-10 shrink-0 select-none"
+      className="flex h-7 items-center gap-4 px-3 font-mono text-[10px] z-10 shrink-0 select-none"
       style={{
-        background: 'linear-gradient(180deg, rgba(31,35,53,0.98), rgba(26,27,38,0.98))',
+        background: 'var(--background)',
         borderTop: '1px solid var(--border-default)',
-        color: 'var(--foreground-muted)',
+        color: 'var(--foreground-subtle)',
       }}
     >
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-1.5">
         <div
           className="size-1.5 rounded-full"
           style={{
-            background: isConnected ? 'var(--status-success)' : 'var(--status-error)',
-            boxShadow: isConnected
-              ? '0 0 6px var(--status-success)'
-              : '0 0 6px var(--status-error)',
+            background: isConnected ? '#22C55E' : '#FF0080',
           }}
         />
         {isConnected
-          ? <Wifi className="size-3" style={{ color: 'var(--status-success)', opacity: 0.7 }} />
-          : <WifiOff className="size-3" style={{ color: 'var(--status-error)', opacity: 0.7 }} />
+          ? <Wifi className="size-3 text-[#22C55E]" />
+          : <WifiOff className="size-3 text-[#FF0080]" />
         }
-        <span className="opacity-80">{isConnected ? "WS online" : "WS offline"}</span>
+        <span className="uppercase tracking-wider text-[#A1A1AA]">{isConnected ? "WS online" : "WS offline"}</span>
       </div>
-      <div className="hidden items-center gap-2 sm:flex">
-        <Database className="size-3 text-[var(--accent)] opacity-70" />
-        <span>{requests.length} requests</span>
+      <div className="hidden items-center gap-1.5 sm:flex">
+        <Database className="size-3 text-[#D946EF]" />
+        <span className="text-[#A1A1AA]">{requests.length} requests</span>
       </div>
       {telemetry && (
-        <div className="hidden sm:flex items-center gap-3 opacity-70">
-          <Activity className="size-3 text-[var(--status-info)]" />
+        <div className="hidden sm:flex items-center gap-2.5 text-[#71717A]">
+          <Activity className="size-3 text-[#D946EF]" />
           <span>{telemetry.rps} req/s</span>
           <span>{telemetry.latency}ms avg</span>
         </div>
       )}
-      <div className="min-w-0 flex-1 items-center gap-2 hidden md:flex">
-        <Terminal className="size-3 text-[var(--status-success)] opacity-70" />
-        <span className="truncate">
-          {last ? `[history] ${last.method} ${last.host}${last.path} -> ${last.status_code || "pending"}` : "[logs] waiting for proxy traffic"}
+      <div className="min-w-0 flex-1 items-center gap-1.5 hidden md:flex">
+        <Terminal className="size-3 text-[#22C55E]" />
+        <span className="truncate text-[#A1A1AA]">
+          {last ? (
+            <>
+              <span className="text-[#22C55E]">[ok]</span>{" "}
+              <span className="text-[#F4F4F5]">{last.method} {last.host}{last.path}</span>{" "}
+              <span className="text-[#71717A]">-&gt; {last.status_code || "pending"}</span>
+            </>
+          ) : (
+            <>
+              <span className="text-[#D946EF]">[i]</span> waiting for proxy traffic
+            </>
+          )}
         </span>
       </div>
       <div className="ml-auto hidden sm:block">
-        <span className="text-gradient-accent font-semibold opacity-70">Meowl v1.0</span>
+        <span className="text-[10px] uppercase tracking-[0.14em] text-[#71717A]">
+          Meowl <span className="text-gradient-accent font-semibold">v1.0</span>
+        </span>
       </div>
     </div>
   )

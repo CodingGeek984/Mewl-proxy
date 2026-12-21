@@ -1,24 +1,21 @@
 "use client"
 
 import {
-    useEffect, useState,
+    useEffect, useState, useRef,
     useCallback, type ReactNode,
 } from 'react'
 import { create } from 'zustand'
-// @ts-ignore (traffic is generated)
-import { traffic } from './traffic'
 
 import type {
     SearchConfig, FilterConfig, Rule, TrafficEvent, TelemetryEvent, Sandbox
 } from '@/types/proxy'
 
-import { useTrafficFlow } from '@/hooks/use-traffic-flow'
+import { useTrafficFlow, type TitusAlert } from '@/hooks/use-traffic-flow'
 import { useProxyRules } from '@/hooks/use-proxy-rules'
 import { useProxyIntercepts } from '@/hooks/use-proxy-intercepts'
 import { useProxySearch } from '@/hooks/use-proxy-search'
 import { useProxyFilter } from '@/hooks/use-proxy-filter'
-// @ts-ignore
-import * as App from "@wailsjs/go/backend/App"
+import * as api from '@/lib/backend-api'
 
 // ─── Context ──────────────────────────────────────────────────────────────────
 
@@ -33,6 +30,10 @@ interface WebSocketContextType {
     clearHistory: () => void
     deleteRequests: (uids: string[]) => void
     telemetry: TelemetryEvent | null
+    logs: string[]
+    clearLogs: () => void
+    titusAlerts: TitusAlert[]
+    clearTitusAlerts: () => void
     isInterceptEnabled: boolean
     setIsInterceptEnabled: (val: boolean) => void
     sendInterceptAction: (action: "on" | "off" | "forward" | "drop" | "intercept_response", uid?: string, payload?: string) => void
@@ -73,7 +74,7 @@ interface WebSocketContextType {
     setInteracterPayload: (val: string) => void
 }
 
-export const useProxyStore = create<WebSocketContextType>((set) => ({
+export const useProxyStore = create<WebSocketContextType>(() => ({
     isConnected: false,
     isLive: true,
     setIsLive: () => { },
@@ -84,6 +85,10 @@ export const useProxyStore = create<WebSocketContextType>((set) => ({
     clearHistory: () => { },
     deleteRequests: () => { },
     telemetry: null,
+    logs: [],
+    clearLogs: () => { },
+    titusAlerts: [],
+    clearTitusAlerts: () => { },
     isInterceptEnabled: false,
     setIsInterceptEnabled: () => { },
     sendInterceptAction: () => { },
@@ -124,31 +129,40 @@ export const useProxyStore = create<WebSocketContextType>((set) => ({
     sendToIterater: () => { },
     pendingIteraterRequest: null,
     clearPendingIterater: () => { },
-    getSetting: async () => "",
-    setSetting: async () => "",
+    getSetting: api.getSetting,
+    setSetting: api.setSetting,
     interacterPayload: "",
     setInteracterPayload: () => { },
 }))
 
-// ─── Provider (Now acts as State Syncer for Zustand) ──────────────────────────
+// ─── Provider (Acts as State Syncer for Zustand) ──────────────────────────────
 
 export function WebSocketProvider({ children }: { children: ReactNode }) {
+    const syncRef = useRef<((state: { enabled: boolean; requestBreakpoint?: boolean; responseBreakpoint?: boolean }) => void) | null>(null)
+    const handleInterceptSync = useCallback((state: { enabled: boolean; requestBreakpoint?: boolean; responseBreakpoint?: boolean }) => {
+        syncRef.current?.(state)
+    }, [])
+
     const {
         isConnected, isLive, setIsLive, requests, setRequests,
         intercepts, setIntercepts, telemetry, bufferedCount,
-        flushBuffer, clearHistoryState, deleteRequestsFromState, wsRef
-    } = useTrafficFlow()
+        flushBuffer, clearHistoryState, deleteRequestsFromState,
+        logs, setLogs, titusAlerts, setTitusAlerts, wsRef
+    } = useTrafficFlow(handleInterceptSync)
 
     const { rules, setRules, saveRules } = useProxyRules()
     const {
         isInterceptEnabled, setIsInterceptEnabled, requestBreakpoint, setRequestBreakpoint,
-        responseBreakpoint, setResponseBreakpoint, sendInterceptAction
+        responseBreakpoint, setResponseBreakpoint, sendInterceptAction, syncFromBackend
     } = useProxyIntercepts(wsRef)
+    syncRef.current = syncFromBackend
+
     const { searchRaw, setSearchRaw, searchActive, setSearchActive, searchCfg, setSearchCfg } = useProxySearch()
     const { filterCfg, setFilterCfg, isFilterOnly, setIsFilterOnly } = useProxyFilter()
 
     const [resolvedUids, setResolvedUids] = useState<Set<string>>(new Set())
     const [sandboxes, setSandboxes] = useState<Sandbox[]>([])
+    const [sandboxesLoaded, setSandboxesLoaded] = useState(false)
     const [rowColors, setRowColors] = useState<Record<string, string>>({})
     const [isAnchored, setIsAnchored] = useState(true)
 
@@ -156,58 +170,73 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
     useEffect(() => {
         const saved = localStorage.getItem("proxy_sandboxes")
         if (saved) {
-            try { setSandboxes(JSON.parse(saved)) }
-            catch { /* ignore */ }
+            try {
+                const parsed = JSON.parse(saved)
+                if (Array.isArray(parsed)) setSandboxes(parsed)
+            } catch { /* ignore */ }
         }
+        setSandboxesLoaded(true)
     }, [])
 
-    // Save sandboxes whenever they change
+    // Save sandboxes whenever they change after initial load
     useEffect(() => {
-        if (sandboxes.length > 0) {
+        if (sandboxesLoaded) {
             localStorage.setItem("proxy_sandboxes", JSON.stringify(sandboxes))
         }
-    }, [sandboxes])
+    }, [sandboxes, sandboxesLoaded])
 
     const [interacterPayload, setInteracterPayload] = useState("")
 
     useEffect(() => {
         const saved = localStorage.getItem("proxy_interacter_payload")
         if (saved) setInteracterPayload(saved)
-        
+
         // Ensure proxy_scope is synchronized to backend immediately on mount
-        const savedScope = localStorage.getItem("proxy_scope")
-        const scopeItems: string[] = savedScope ? JSON.parse(savedScope) : [".*"]
+        let scopeItems: string[] = [".*"]
+        try {
+            const savedScope = localStorage.getItem("proxy_scope")
+            if (savedScope) {
+                const parsed = JSON.parse(savedScope)
+                if (Array.isArray(parsed) && parsed.length > 0) scopeItems = parsed
+            }
+        } catch { /* ignore */ }
+
         const syncRules = scopeItems.map((host, i) => ({
             id: i + 1, enabled: true, type: "include", protocol: "Any", host: host, path: ".*"
         }))
-        if (syncRules.length === 0) {
-            syncRules.push({ id: 1, enabled: true, type: "include", protocol: "Any", host: ".*", path: ".*" })
-        }
-        App.SaveScopeRules(syncRules).catch(console.error)
+        api.saveScopeRules(syncRules).catch(console.error)
     }, [])
 
     useEffect(() => {
         localStorage.setItem("proxy_interacter_payload", interacterPayload)
     }, [interacterPayload])
 
-    // Initial history fetch
+    // Initial history, intercepts, rules, logs, and Titus alerts fetch
     useEffect(() => {
         const fetchAll = async () => {
             try {
-                const [hRes, iRes, rData] = await Promise.all([
-                    fetch('http://127.0.0.1:8000/api/history').then(r => r.json()),
-                    fetch('http://127.0.0.1:8000/api/intercepts').then(r => r.json()),
-                    App.GetRules()
+                const [hRes, iRes, rData, lData, tData] = await Promise.all([
+                    fetch('http://127.0.0.1:8000/api/history').then(r => r.json()).catch(() => []),
+                    fetch('http://127.0.0.1:8000/api/intercepts').then(r => r.json()).catch(() => []),
+                    api.getRules().catch(() => []),
+                    api.getLogs().catch(() => []),
+                    api.getTitusAlerts().catch(() => []),
                 ])
-                setRequests(hRes.map((d: any) => ({ ...d, _uid: d._uid || d.uid || crypto.randomUUID() })))
-                setIntercepts(iRes.map((d: any) => ({ ...d, _uid: d._uid || d.uid || crypto.randomUUID() })))
-                setRules(rData || [])
+                if (Array.isArray(hRes)) {
+                    setRequests(hRes.map((d: any) => ({ ...d, _uid: d._uid || d.uid || crypto.randomUUID() })))
+                }
+                if (Array.isArray(iRes)) {
+                    setIntercepts(iRes.map((d: any) => ({ ...d, _uid: d._uid || d.uid || crypto.randomUUID() })))
+                }
+                if (Array.isArray(rData)) setRules(rData)
+                if (Array.isArray(lData)) setLogs(lData)
+                if (Array.isArray(tData)) setTitusAlerts(tData)
             } catch (err) {
                 console.error('Initial fetch failed:', err)
             }
         }
         fetchAll()
-    }, [setRequests, setIntercepts, setRules])
+    }, [setRequests, setIntercepts, setRules, setLogs, setTitusAlerts])
 
     const setRowColor = useCallback((uid: string, color: string) => {
         setRowColors(prev => ({ ...prev, [uid]: color }))
@@ -219,6 +248,17 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
         } catch (e) { console.error('Failed to clear backend history:', e) }
         clearHistoryState()
     }, [clearHistoryState])
+
+    const clearLogs = useCallback(async () => {
+        try {
+            await api.clearLogs()
+        } catch { /* ignore */ }
+        setLogs([])
+    }, [setLogs])
+
+    const clearTitusAlerts = useCallback(() => {
+        setTitusAlerts([])
+    }, [setTitusAlerts])
 
     const deleteRequests = useCallback(async (uids: string[]) => {
         if (!uids || uids.length === 0) return
@@ -234,7 +274,7 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
 
     const sendToRepeater = useCallback((req: any) => {
         const newSb: Sandbox = {
-            id: `sb-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+            id: `sb-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`,
             name: `${req.method} ${req.path || "/"}`,
             method: req.method,
             host: req.host,
@@ -270,6 +310,7 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
     const stateValues: WebSocketContextType = {
         isConnected, isLive, setIsLive, requests, setRequests, bufferedCount,
         flushBuffer, clearHistory, deleteRequests, telemetry,
+        logs, clearLogs, titusAlerts, clearTitusAlerts,
         isInterceptEnabled, setIsInterceptEnabled, sendInterceptAction,
         resolvedUids, setResolvedUids, searchRaw, setSearchRaw,
         searchActive, setSearchActive, searchCfg, setSearchCfg,
@@ -279,7 +320,7 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
         requestBreakpoint, setRequestBreakpoint, responseBreakpoint, setResponseBreakpoint,
         sandboxes, setSandboxes, sendToRepeater, sendToIterater,
         pendingIteraterRequest, clearPendingIterater,
-        getSetting: App.GetSetting, setSetting: App.SetSetting,
+        getSetting: api.getSetting, setSetting: api.setSetting,
         interacterPayload, setInteracterPayload,
     }
 
@@ -287,16 +328,16 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
     useEffect(() => {
         useProxyStore.setState(stateValues)
     }, [
-        isConnected, isLive, requests, bufferedCount, telemetry, isInterceptEnabled,
-        resolvedUids, searchRaw, searchActive, searchCfg, filterCfg, isFilterOnly,
-        intercepts, rules, rowColors, isAnchored, requestBreakpoint, responseBreakpoint,
-        sandboxes, pendingIteraterRequest, interacterPayload
+        isConnected, isLive, requests, bufferedCount, telemetry, logs, titusAlerts,
+        isInterceptEnabled, resolvedUids, searchRaw, searchActive, searchCfg,
+        filterCfg, isFilterOnly, intercepts, rules, rowColors, isAnchored,
+        requestBreakpoint, responseBreakpoint, sandboxes, pendingIteraterRequest,
+        interacterPayload
     ])
 
     return <>{children}</>
 }
 
-// Keep legacy hook for easy migration - components can progressively opt into specific Zustand selectors later
 export function useProxyWebsocket() {
     return useProxyStore()
 }

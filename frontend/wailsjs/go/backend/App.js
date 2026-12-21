@@ -97,3 +97,35 @@ export function StopFuzzer() {
 export function StopSpider() {
   return window['go']['backend']['App']['StopSpider']();
 }
+
+export function IsProxyRunning() {
+  return window['go']['backend']['App']['IsProxyRunning']();
+}
+
+export function StartProxy() {
+  return window['go']['backend']['App']['StartProxy']();
+}
+
+export function StopProxy() {
+  return window['go']['backend']['App']['StopProxy']();
+}
+
+export function SaveCACertToDisk() {
+  return window['go']['backend']['App']['SaveCACertToDisk']();
+}
+
+export function GetCustomScripts() {
+  return window['go']['backend']['App']['GetCustomScripts']();
+}
+
+export function GetLogs() {
+  return window['go']['backend']['App']['GetLogs']();
+}
+
+export function ClearLogs() {
+  return window['go']['backend']['App']['ClearLogs']();
+}
+
+export function GetTitusAlerts() {
+  return window['go']['backend']['App']['GetTitusAlerts']();
+}

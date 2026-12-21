@@ -294,14 +294,13 @@ interface SpiderResult {
 }
 
 function WorkersTab() {
-    const { requests } = useProxyWebsocket()
+    const { requests, titusAlerts } = useProxyWebsocket()
     const [activeTab, setActiveTab] = useState("spider")
     const [targetUrl, setTargetUrl] = useState("")
     const [isSpidering, setIsSpidering] = useState(false)
     const [spiderMode, setSpiderMode] = useState<"passive" | "standard" | "ajax">("standard")
     const [maxDepth, setMaxDepth] = useState(3)
     const [spiderResults, setSpiderResults] = useState<SpiderResult[]>([])
-    const [titusResults, setTitusResults] = useState<any[]>([])
     const [wappalyzerResults, setWappalyzerResults] = useState<any>(null)
     const [isAnalyzing, setIsAnalyzing] = useState(false)
     const [followRedirects, setFollowRedirects] = useState(true)
@@ -309,18 +308,18 @@ function WorkersTab() {
     const [lastSelectedUid, setLastSelectedUid] = useState<string | null>(null)
     const [isInspectorVisible, setIsInspectorVisible] = useState(true)
     const containerRef = useRef<HTMLDivElement>(null)
+    const titusResults = titusAlerts
 
     useEffect(() => {
         const handleResult = (res: SpiderResult) => setSpiderResults(prev => [res, ...prev].slice(0, 1000))
         const handleStop = () => setIsSpidering(false)
-        const handleTitus = (evt: any) => setTitusResults(prev => [evt, ...prev].slice(0, 1000))
-        EventsOn("spider_result", handleResult)
-        EventsOn("spider_stopped", handleStop)
-        EventsOn("titus_alert", handleTitus)
-        return () => {
-            EventsOff("spider_result")
-            EventsOff("spider_stopped")
-            EventsOff("titus_alert")
+        if ((window as any)?.runtime) {
+            EventsOn("spider_result", handleResult)
+            EventsOn("spider_stopped", handleStop)
+            return () => {
+                EventsOff("spider_result")
+                EventsOff("spider_stopped")
+            }
         }
     }, [])
 
@@ -381,13 +380,13 @@ function WorkersTab() {
                         <Tabs value={activeTab} onValueChange={setActiveTab} className="h-full flex flex-col">
                             <div className="px-2 pt-2 shrink-0">
                                 <TabsList className="w-full bg-[var(--tokyo-panel-2)] gap-1 p-1 h-8 rounded-lg border-b-0">
-                                    <TabsTrigger value="spider" className="flex-1 h-6 text-[10px] font-bold uppercase tracking-widest data-[state=active]:bg-[var(--tokyo-cyan)] data-[state=active]:text-white text-[var(--tokyo-cyan)]/50 hover:text-[var(--tokyo-cyan)] hover:bg-[var(--tokyo-cyan-soft)] rounded-md transition-all duration-200">
+                                    <TabsTrigger value="spider" className="flex-1 h-6 text-[10px] font-semibold uppercase tracking-widest data-[state=active]:bg-[#1E1E22] data-[state=active]:text-[#D946EF] text-[#71717A] hover:text-[#F4F4F5] rounded transition-colors">
                                         <Zap className="size-3 mr-1.5" /> Spider
                                     </TabsTrigger>
-                                    <TabsTrigger value="titus" className="flex-1 h-6 text-[10px] font-bold uppercase tracking-widest data-[state=active]:bg-red-500 data-[state=active]:text-white text-[var(--tokyo-cyan)]/50 hover:text-[var(--tokyo-cyan)] hover:bg-[var(--tokyo-cyan-soft)] rounded-md transition-all duration-200">
+                                    <TabsTrigger value="titus" className="flex-1 h-6 text-[10px] font-semibold uppercase tracking-widest data-[state=active]:bg-[#1E1E22] data-[state=active]:text-[#FF0080] text-[#71717A] hover:text-[#F4F4F5] rounded transition-colors">
                                         <Shield className="size-3 mr-1.5" /> Titus
                                     </TabsTrigger>
-                                    <TabsTrigger value="analyzer" className="flex-1 h-6 text-[10px] font-bold uppercase tracking-widest data-[state=active]:bg-[var(--tokyo-magenta)] data-[state=active]:text-white text-[var(--tokyo-cyan)]/50 hover:text-[var(--tokyo-cyan)] hover:bg-[var(--tokyo-cyan-soft)] rounded-md transition-all duration-200">
+                                    <TabsTrigger value="analyzer" className="flex-1 h-6 text-[10px] font-semibold uppercase tracking-widest data-[state=active]:bg-[#1E1E22] data-[state=active]:text-[#E879F9] text-[#71717A] hover:text-[#F4F4F5] rounded transition-colors">
                                         <Bug className="size-3 mr-1.5" /> Wappalyzer
                                     </TabsTrigger>
                                 </TabsList>
@@ -436,7 +435,7 @@ function WorkersTab() {
                                                 <Square className="size-3.5 mr-2 fill-current" /> Stop
                                             </Button>
                                         ) : (
-                                            <Button className="flex-1 h-9 text-[11px] font-black uppercase tracking-widest bg-[var(--tokyo-cyan)] hover:bg-[var(--accent)] text-white shadow-[0_4px_10px_rgba(56,189,248,0.3)]" onClick={startSpider} disabled={!targetUrl}>
+                                            <Button className="cta-accent flex-1 h-9 text-[11px] uppercase tracking-widest rounded-md" onClick={startSpider} disabled={!targetUrl}>
                                                 <Play className="size-3.5 mr-2 fill-current" /> Launch
                                             </Button>
                                         )}
@@ -483,9 +482,9 @@ function WorkersTab() {
                                                      onChange={e => setTargetUrl(e.target.value)}
                                                      className="flex-1 h-8 text-[10px] border-[var(--tokyo-border-magenta)]"
                                                  />
-                                                 <Button 
-                                                     size="sm" 
-                                                     className="h-8 bg-[var(--tokyo-magenta)] hover:bg-[var(--tokyo-magenta)] text-white font-black uppercase text-[10px] tracking-widest px-4"
+                                                 <Button
+                                                     size="sm"
+                                                     className="cta-accent h-8 uppercase text-[10px] tracking-widest px-4 rounded-md"
                                                      onClick={runWappalyzer}
                                                      disabled={isAnalyzing || !targetUrl}
                                                  >

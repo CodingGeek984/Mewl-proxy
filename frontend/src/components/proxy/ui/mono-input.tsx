@@ -10,13 +10,13 @@ export const MonoInput = React.forwardRef<HTMLInputElement, MonoInputProps>(
     return (
       <div className="relative flex items-center w-full">
         {icon && (
-          <div className="absolute left-2.5 text-[var(--tokyo-cyan)]/55 pointer-events-none">
+          <div className="absolute left-2.5 text-[#71717A] pointer-events-none">
             {icon}
           </div>
         )}
         <Input
           ref={ref}
-          className={`font-mono text-[11px] h-8 bg-[var(--tokyo-panel-2)] border-[var(--tokyo-border-cyan)] text-[var(--tokyo-cyan)] placeholder:text-[var(--tokyo-cyan)]/35 hover:border-[var(--tokyo-cyan)] focus-visible:ring-1 focus-visible:ring-[var(--tokyo-magenta)] focus-visible:border-[var(--tokyo-magenta)] transition-all ${icon ? "pl-8" : "pl-3"} ${className}`}
+          className={`font-mono text-[11px] h-8 bg-[#1E1E22] border-[#2E2E32] text-[#A1A1AA] focus:text-[#F4F4F5] placeholder:text-[#71717A] hover:border-[#3F3F46] focus-visible:ring-1 focus-visible:ring-[#D946EF]/40 focus-visible:border-[#D946EF] transition-colors ${icon ? "pl-8" : "pl-3"} ${className}`}
           {...props}
         />
       </div>

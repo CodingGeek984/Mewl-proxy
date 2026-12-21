@@ -4,7 +4,19 @@ import { traffic } from '@/lib/traffic'
 import type { TrafficEvent, TelemetryEvent } from '@/types/proxy'
 
 const MAX_REQUESTS = 10_000
+const MAX_LOGS = 500
+const MAX_ALERTS = 500
 const FLUSH_INTERVAL_MS = 150
+
+export interface TitusAlert {
+    req_id: string
+    url: string
+    rule_name: string
+    rule_id: string
+    match: string
+    source: string
+    time?: string
+}
 
 function mergeEvents(prev: TrafficEvent[], incoming: TrafficEvent[]): TrafficEvent[] {
     if (incoming.length === 0) return prev
@@ -17,29 +29,39 @@ function mergeEvents(prev: TrafficEvent[], incoming: TrafficEvent[]): TrafficEve
     return merged.length > MAX_REQUESTS ? merged.slice(0, MAX_REQUESTS) : merged
 }
 
-export function useTrafficFlow() {
+export function useTrafficFlow(onInterceptState?: (state: { enabled: boolean; requestBreakpoint?: boolean; responseBreakpoint?: boolean }) => void) {
     const [isConnected, setIsConnected] = useState(false)
     const [isLive, setIsLive] = useState(true)
     const [requests, setRequests] = useState<TrafficEvent[]>([])
     const [intercepts, setIntercepts] = useState<TrafficEvent[]>([])
     const [telemetry, setTelemetry] = useState<TelemetryEvent | null>(null)
     const [bufferedCount, setBufferedCount] = useState(0)
+    const [logs, setLogs] = useState<string[]>([])
+    const [titusAlerts, setTitusAlerts] = useState<TitusAlert[]>([])
 
     const isLiveRef = useRef(true)
     const pendingLive = useRef<TrafficEvent[]>([])
     const pendingBuf = useRef<TrafficEvent[]>([])
     const wsRef = useRef<WebSocket | null>(null)
-
-    const handleSetIsLive = useCallback((val: boolean) => {
-        isLiveRef.current = val
-        setIsLive(val)
-    }, [])
+    const onInterceptStateRef = useRef(onInterceptState)
+    onInterceptStateRef.current = onInterceptState
 
     const flushBuffer = useCallback(() => {
         const buf = pendingBuf.current
         pendingBuf.current = []
         setBufferedCount(0)
         if (buf.length > 0) {
+            setRequests(prev => mergeEvents(prev, buf))
+        }
+    }, [])
+
+    const handleSetIsLive = useCallback((val: boolean) => {
+        isLiveRef.current = val
+        setIsLive(val)
+        if (val && pendingBuf.current.length > 0) {
+            const buf = pendingBuf.current
+            pendingBuf.current = []
+            setBufferedCount(0)
             setRequests(prev => mergeEvents(prev, buf))
         }
     }, [])
@@ -61,8 +83,26 @@ export function useTrafficFlow() {
     // ── WebSocket Logic ──────────────────────────────────────────────────────
     useEffect(() => {
         let reconnectTimer: ReturnType<typeof setTimeout>
+        let unmounted = false
+
+        function routeTrafficEvent(req: TrafficEvent) {
+            const isPendingIntercept = req.source === "intercept"
+            if (isPendingIntercept) {
+                // Keep BOTH paused requests (status_code === 0) AND paused responses (status_code > 0) in Intercept queue
+                setIntercepts(prev => {
+                    if (prev.find(r => r._uid === req._uid)) return prev.map(r => r._uid === req._uid ? req : r)
+                    return [req, ...prev]
+                })
+            } else {
+                // Completed event: remove from pending intercepts if it was previously intercepted
+                setIntercepts(prev => prev.some(r => r._uid === req._uid) ? prev.filter(r => r._uid !== req._uid) : prev)
+                if (isLiveRef.current) pendingLive.current.push(req)
+                else pendingBuf.current.push(req)
+            }
+        }
 
         function connect() {
+            if (unmounted) return
             try { wsRef.current = new WebSocket('ws://127.0.0.1:8000/ws') }
             catch {
                 reconnectTimer = setTimeout(connect, 2000)
@@ -75,13 +115,12 @@ export function useTrafficFlow() {
             ws.onopen = () => setIsConnected(true)
             ws.onclose = () => {
                 setIsConnected(false)
-                reconnectTimer = setTimeout(connect, 2000)
+                if (!unmounted) reconnectTimer = setTimeout(connect, 2000)
             }
             ws.onerror = () => {}
 
             ws.onmessage = (event) => {
                 try {
-                    let msg: any
                     if (event.data instanceof ArrayBuffer) {
                         const batch = traffic.WSBatch.decode(new Uint8Array(event.data))
                         batch.events.forEach((d: any) => {
@@ -124,42 +163,15 @@ export function useTrafficFlow() {
                                 request_raw: d.requestRaw || '',
                                 response_raw: d.responseRaw || '',
                             }
-
-                            const isInt = req.source === "intercept"
-                            if (isInt && req.status_code === 0) {
-                                setIntercepts(prev => {
-                                    if (prev.find(r => r._uid === req._uid)) return prev.map(r => r._uid === req._uid ? req : r)
-                                    return [req, ...prev]
-                                })
-                            } else {
-                                if (isInt && req.status_code > 0) {
-                                    setIntercepts(prev => prev.filter(r => r._uid !== req._uid))
-                                }
-                                if (isLiveRef.current) pendingLive.current.push(req)
-                                else pendingBuf.current.push(req)
-                            }
+                            routeTrafficEvent(req)
                         })
                         return
-                    } else {
-                        msg = JSON.parse(event.data as string)
                     }
 
+                    const msg = JSON.parse(event.data as string)
                     if (msg.type === 'new_traffic') {
                         const req: TrafficEvent = { ...msg.data, _uid: msg.data._uid || msg.data.uid || crypto.randomUUID() }
-                        const isInt = req.source === "intercept"
-                        if (isInt && req.status_code === 0) {
-                            setIntercepts(prev => {
-                                const exists = prev.find(r => r._uid === req._uid)
-                                if (exists) return prev.map(r => r._uid === req._uid ? req : r)
-                                return [req, ...prev]
-                            })
-                        } else {
-                            if (isInt && req.status_code > 0) {
-                                setIntercepts(prev => prev.filter(r => r._uid !== req._uid))
-                            }
-                            if (isLiveRef.current) pendingLive.current.push(req)
-                            else pendingBuf.current.push(req)
-                        }
+                        routeTrafficEvent(req)
                     } else if (msg.type === 'new_traffic_batch') {
                         const items: TrafficEvent[] = (msg.data as any[]).map(
                             (d: any) => ({ ...d, _uid: d._uid || d.uid || crypto.randomUUID() } as TrafficEvent)
@@ -169,29 +181,43 @@ export function useTrafficFlow() {
                     } else if (msg.type === 'intercept_removed') {
                         const uid = msg.data as string
                         setIntercepts(prev => prev.filter(r => r._uid !== uid))
+                    } else if (msg.type === 'intercept_state' && msg.data) {
+                        onInterceptStateRef.current?.(msg.data)
+                    } else if (msg.type === 'history_cleared') {
+                        clearHistoryState()
                     } else if (msg.type === 'telemetry') {
                         setTelemetry(msg.data as TelemetryEvent)
+                    } else if (msg.type === 'log' && typeof msg.data === 'string') {
+                        setLogs(prev => {
+                            const next = [...prev, msg.data as string]
+                            return next.length > MAX_LOGS ? next.slice(next.length - MAX_LOGS) : next
+                        })
+                    } else if (msg.type === 'titus_alert' && msg.data) {
+                        setTitusAlerts(prev => [msg.data as TitusAlert, ...prev].slice(0, MAX_ALERTS))
                     }
                 } catch { /* ignore */ }
             }
         }
 
         connect()
-        return () => { clearTimeout(reconnectTimer); wsRef.current?.close() }
-    }, [])
+        return () => {
+            unmounted = true
+            clearTimeout(reconnectTimer)
+            wsRef.current?.close()
+        }
+    }, [clearHistoryState])
 
     // ── Flush Timer ──────────────────────────────────────────────────────────
     useEffect(() => {
         const id = setInterval(() => {
             const live = pendingLive.current
-            const buf = pendingBuf.current
-            if (live.length === 0 && buf.length === 0) return
-
-            pendingLive.current = []
-            pendingBuf.current = []
-
-            if (live.length > 0) setRequests(prev => mergeEvents(prev, live))
-            if (buf.length > 0) setBufferedCount(c => c + buf.length)
+            if (live.length > 0) {
+                pendingLive.current = []
+                setRequests(prev => mergeEvents(prev, live))
+            }
+            // Keep pendingBuf intact while paused; only reflect its count
+            const bufLen = pendingBuf.current.length
+            setBufferedCount(prev => (prev !== bufLen ? bufLen : prev))
         }, FLUSH_INTERVAL_MS)
         return () => clearInterval(id)
     }, [])
@@ -209,6 +235,10 @@ export function useTrafficFlow() {
         flushBuffer,
         clearHistoryState,
         deleteRequestsFromState,
+        logs,
+        setLogs,
+        titusAlerts,
+        setTitusAlerts,
         wsRef
     }
 }

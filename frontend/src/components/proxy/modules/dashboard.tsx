@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { useProxyWebsocket } from "@/lib/proxy-store"
 import * as App from "@wailsjs/go/backend/App"
+import * as api from "@/lib/backend-api"
 import type { TrafficEvent } from "@/types/proxy"
 import { Input } from "@/components/ui/input"
 
@@ -20,23 +21,23 @@ function StatCard({ icon: Icon, label, value, sub, color = "sky" }: {
   icon: any; label: string; value: string | number; sub?: string; color?: string
 }) {
   const colorMap: Record<string, string> = {
-    sky: "text-[var(--tokyo-cyan)] bg-[var(--tokyo-cyan-soft)] border-[var(--tokyo-border-cyan)] shadow-[0_0_10px_var(--tokyo-cyan-soft)_inset]",
-    emerald: "text-[var(--tokyo-green)] bg-[var(--tokyo-green-soft)] border-emerald-500/20 shadow-[0_0_10px_var(--tokyo-green-soft)_inset]",
-    amber: "text-[var(--status-warning)] bg-[var(--status-warning)]/10 border-[var(--status-warning)]/20 shadow-[0_0_10px_var(--status-warning)_inset]",
-    red: "text-[var(--tokyo-magenta)] bg-[var(--tokyo-magenta-soft)] border-[var(--tokyo-border-magenta)] shadow-[0_0_10px_var(--tokyo-magenta-soft)_inset]",
-    purple: "text-[var(--tokyo-magenta)] bg-[var(--tokyo-magenta-soft)] border-[var(--tokyo-border-magenta)] shadow-[0_0_10px_var(--tokyo-magenta-soft)_inset]",
+    sky: "text-[#F4F4F5] bg-[#131316] border-[#27272A]",
+    emerald: "text-[#22C55E] bg-[#22C55E]/10 border-[#22C55E]/30",
+    amber: "text-[#E879F9] bg-[#D946EF]/10 border-[#D946EF]/30",
+    red: "text-[#D946EF] bg-[#D946EF]/10 border-[#D946EF]/35",
+    purple: "text-[#D946EF] bg-[#D946EF]/10 border-[#D946EF]/35",
   }
   const c = colorMap[color] || colorMap.sky
 
   return (
-    <div className="flex items-center gap-3 p-3 rounded-lg border border-[var(--tokyo-border-cyan)] bg-[var(--tokyo-panel-2)] hover:bg-[var(--tokyo-cyan-soft)] transition-colors group">
-      <div className={`size-9 rounded-lg ${c} flex items-center justify-center shrink-0 border transition-all group-hover:scale-105`}>
+    <div className="flex items-center gap-3 p-3 rounded-lg border border-[#27272A] bg-[#17171A] hover:border-[#2E2E32] transition-colors">
+      <div className={`size-9 rounded-md ${c} flex items-center justify-center shrink-0 border`}>
         <Icon className="size-4" />
       </div>
       <div className="min-w-0">
-        <div className="text-[9px] font-bold uppercase tracking-widest text-[var(--tokyo-cyan)]/50">{label}</div>
-        <div className="text-sm font-bold text-[var(--tokyo-cyan)] tabular-nums">{value}</div>
-        {sub && <div className="text-[9px] text-[var(--tokyo-cyan)]/40 font-mono">{sub}</div>}
+        <div className="text-[9px] font-semibold uppercase tracking-[0.14em] text-[#71717A]">{label}</div>
+        <div className="text-sm font-semibold text-[#FFFFFF] tabular-nums">{value}</div>
+        {sub && <div className="text-[9px] text-[#A1A1AA] font-mono">{sub}</div>}
       </div>
     </div>
   )
@@ -45,23 +46,23 @@ function StatCard({ icon: Icon, label, value, sub, color = "sky" }: {
 function MethodBar({ method, count, total }: { method: string; count: number; total: number }) {
   const pct = total > 0 ? (count / total) * 100 : 0
   const colors: Record<string, string> = {
-    GET: "bg-[var(--tokyo-cyan)] shadow-[0_0_10px_var(--tokyo-cyan)]", 
-    POST: "bg-[var(--tokyo-cyan)] shadow-[0_0_10px_var(--tokyo-cyan)]", 
-    PUT: "bg-[var(--tokyo-cyan)] shadow-[0_0_10px_var(--tokyo-cyan)]",
-    DELETE: "bg-[var(--tokyo-cyan)] shadow-[0_0_10px_var(--tokyo-cyan)]", 
-    PATCH: "bg-[var(--tokyo-cyan)] shadow-[0_0_10px_var(--tokyo-cyan)]", 
-    OPTIONS: "bg-[var(--tokyo-cyan)] shadow-[0_0_10px_var(--tokyo-cyan)]",
-    HEAD: "bg-[var(--tokyo-cyan)] shadow-[0_0_10px_var(--tokyo-cyan)]", 
-    OTHER: "bg-[var(--tokyo-cyan)]/50",
+    GET: "bg-[#22C55E]",
+    POST: "bg-[#D946EF]",
+    PUT: "bg-[#E879F9]",
+    DELETE: "bg-[#FF0080]",
+    PATCH: "bg-[#D946EF]",
+    OPTIONS: "bg-[#71717A]",
+    HEAD: "bg-[#A1A1AA]",
+    OTHER: "bg-[#71717A]",
   }
   return (
     <div className="flex items-center gap-3 text-[11px]">
-      <span className="w-14 font-mono font-bold text-[var(--tokyo-cyan)]/70 shrink-0">{method}</span>
-      <div className="flex-1 h-2 bg-[var(--tokyo-panel-2)] rounded-full overflow-hidden">
-        <div className={`h-full rounded-full ${colors[method] || colors.OTHER} transition-all duration-500`} style={{ width: `${pct}%` }} />
+      <span className="w-14 font-mono font-semibold text-[#A1A1AA] shrink-0">{method}</span>
+      <div className="flex-1 h-1.5 bg-[#131316] rounded-full overflow-hidden">
+        <div className={`h-full rounded-full ${colors[method] || colors.OTHER} transition-all duration-300`} style={{ width: `${pct}%` }} />
       </div>
-      <span className="w-10 text-right font-mono text-[var(--tokyo-cyan)]/60 tabular-nums">{count}</span>
-      <span className="w-10 text-right font-mono text-[var(--tokyo-cyan)]/30 tabular-nums text-[9px]">{pct.toFixed(0)}%</span>
+      <span className="w-10 text-right font-mono text-[#F4F4F5] tabular-nums">{count}</span>
+      <span className="w-10 text-right font-mono text-[#71717A] tabular-nums text-[9px]">{pct.toFixed(0)}%</span>
     </div>
   )
 }
@@ -226,15 +227,15 @@ function StatusTab() {
     <ScrollArea className="flex-1 min-h-0">
       <div className="p-4 flex flex-col gap-5 max-w-5xl mx-auto">
         {/* Connection Banner */}
-        <div className={`flex items-center gap-3 px-4 py-2.5 rounded-lg border shadow-lg ${isConnected
-          ? "bg-[var(--tokyo-green-soft)] border-[var(--tokyo-green)]/30 shadow-[0_0_15px_var(--tokyo-green-soft)_inset]"
-          : "bg-[var(--tokyo-magenta-soft)] border-[var(--tokyo-border-magenta)] shadow-[0_0_15px_var(--tokyo-magenta-soft)_inset]"
+        <div className={`flex items-center gap-3 px-4 py-2.5 rounded-lg border ${isConnected
+          ? "bg-[#17171A] border-[#22C55E]/35"
+          : "bg-[#17171A] border-[#FF0080]/35"
         }`}>
-          {isConnected ? <Wifi className="size-4 text-[var(--tokyo-green)]" /> : <WifiOff className="size-4 text-[var(--tokyo-magenta)]" />}
-          <span className={`text-[11px] font-bold uppercase tracking-wider ${isConnected ? "text-[var(--tokyo-green)]" : "text-[var(--tokyo-magenta)]"}`}>
-            {isConnected ? "Proxy Engine Online" : "Disconnected"}
+          {isConnected ? <Wifi className="size-4 text-[#22C55E]" /> : <WifiOff className="size-4 text-[#FF0080]" />}
+          <span className={`text-[11px] font-semibold uppercase tracking-wider ${isConnected ? "text-[#22C55E]" : "text-[#FF0080]"}`}>
+            {isConnected ? "[ok] Proxy Engine Online" : "[i] Disconnected"}
           </span>
-          <span className="text-[10px] text-[var(--tokyo-cyan)]/50 ml-auto font-mono">
+          <span className="text-[10px] text-[#71717A] ml-auto font-mono">
             Uptime: {formatUptime(uptime)}
           </span>
         </div>
@@ -273,12 +274,12 @@ function StatusTab() {
               <div className="grid grid-cols-4 divide-x divide-[var(--tokyo-border-cyan)]">
                 {["2xx", "3xx", "4xx", "5xx"].map(code => (
                   <div key={code} className="p-3 text-center">
-                    <div className={`text-sm font-bold tabular-nums drop-shadow-md ${
-                      code === "2xx" ? "text-[var(--tokyo-green)]" :
-                      code === "3xx" ? "text-[var(--tokyo-cyan)] drop-shadow-[0_0_8px_var(--tokyo-cyan)]" :
-                      code === "4xx" ? "text-[var(--tokyo-cyan)]" : "text-[var(--tokyo-magenta)]"
+                    <div className={`text-sm font-semibold tabular-nums ${
+                      code === "2xx" ? "text-[#22C55E]" :
+                      code === "3xx" ? "text-[#F4F4F5]" :
+                      code === "4xx" ? "text-[#E879F9]" : "text-[#FF0080]"
                     }`}>{stats.statusCodes[code] || 0}</div>
-                    <div className="text-[9px] font-mono text-[var(--tokyo-cyan)]/40 uppercase">{code}</div>
+                    <div className="text-[9px] font-mono text-[#71717A] uppercase">{code}</div>
                   </div>
                 ))}
               </div>
@@ -364,8 +365,7 @@ function ProfileTab() {
 
   useEffect(() => {
     const loadSetting = (key: string, setter: (v: string) => void, def: string) => {
-      // @ts-ignore
-      App.GetSetting(key, def).then(setter).catch(() => {})
+      api.getSetting(key, def).then(setter).catch(() => {})
     }
     loadSetting("proxy_pool", setProxyPool, "")
     loadSetting("rotation_mode", setRotationMode, "per_request")
@@ -376,7 +376,7 @@ function ProfileTab() {
   }, [])
 
   const saveSetting = async (key: string, value: string) => {
-    await App.SetSetting(key, value)
+    await api.setSetting(key, value)
   }
 
   const saveAndApply = async () => {
@@ -386,8 +386,7 @@ function ProfileTab() {
     await saveSetting("dns_mode", dnsMode)
     await saveSetting("dns_value", dnsValue)
     await saveSetting("ja3_profile", ja3Profile)
-    // @ts-ignore
-    await App.RestartProxy()
+    await api.restartProxy()
   }
 
   const checkPool = async () => {
@@ -452,13 +451,13 @@ function ProfileTab() {
             <div className="flex items-center gap-2">
               <Button
                 variant="outline" size="sm" onClick={checkPool} disabled={checking}
-                className="h-8 text-[10px] uppercase font-bold tracking-widest gap-2 border-sky-500/30 text-[var(--accent)] hover:bg-sky-500/10"
+                className="h-8 text-[10px] uppercase font-semibold tracking-widest gap-2 border-[#27272A] bg-[#1E1E22] text-[#F4F4F5] hover:border-[#D946EF] hover:text-[#E879F9]"
               >
                 <RefreshCw className={`size-3 ${checking ? "animate-spin" : ""}`} /> Check Pool
               </Button>
               <Button
-                variant="outline" size="sm" onClick={saveAndApply}
-                className="h-8 text-[10px] uppercase font-bold tracking-widest gap-2 ml-auto border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/10"
+                size="sm" onClick={saveAndApply}
+                className="cta-accent h-8 text-[10px] uppercase tracking-widest gap-2 ml-auto rounded-md"
               >
                 <Save className="size-3" /> Apply All
               </Button>
@@ -532,12 +531,12 @@ function ProfileTab() {
             <span className="text-[10px] font-bold uppercase tracking-widest text-foreground/70">DNS Privacy</span>
           </div>
           <div className="p-4 flex flex-col gap-3">
-            <div className="flex bg-muted/10 rounded-md p-1 border border-border/20 w-fit">
+            <div className="flex bg-[#131316] rounded-md p-1 border border-[#27272A] w-fit">
               {dnsModes.map(m => (
                 <button
                   key={m.id}
                   onClick={() => setDnsMode(m.id)}
-                  className={`px-3 py-1.5 text-[10px] font-bold uppercase tracking-widest rounded transition-all duration-200 ${dnsMode === m.id ? "bg-sky-500 shadow-sm text-sky-950" : "text-muted-foreground/60 hover:text-foreground hover:bg-muted/20"}`}
+                  className={`px-3 py-1.5 text-[10px] font-semibold uppercase tracking-widest rounded transition-colors ${dnsMode === m.id ? "bg-[#D946EF] text-white" : "text-[#71717A] hover:text-[#F4F4F5] hover:bg-[#1E1E22]"}`}
                 >
                   {m.label}
                 </button>
@@ -545,7 +544,7 @@ function ProfileTab() {
             </div>
             {dnsMode !== "system" && (
               <div className="flex items-center gap-2">
-                <div className="flex-1 flex items-center h-8 overflow-hidden rounded-md border border-border/30 bg-background/50 focus-within:border-sky-500/50">
+                <div className="flex-1 flex items-center h-8 overflow-hidden rounded-md border border-[#2E2E32] bg-[#1E1E22] focus-within:border-[#D946EF]">
                   <div className="px-2 bg-muted/10 border-r border-border/20 text-[9px] font-bold uppercase tracking-widest text-muted-foreground/50 h-full flex items-center">
                     {dnsMode === "custom_ip" ? "IP" : dnsMode === "doh" ? "URL" : "HOST:PORT"}
                   </div>
@@ -590,46 +589,39 @@ function ProfileTab() {
   )
 }
 
-// ─── Scan Tab (Stub) ─────────────────────────────────────────────────────────
+// ─── Activity & Findings Tab ─────────────────────────────────────────────────
 
-function ScanTab() {
-  return (
-    <div className="flex-1 flex flex-col items-center justify-center p-8 text-center select-none bg-[var(--tokyo-panel)]">
-      <Radar className="size-12 text-[var(--tokyo-cyan)]/10 mb-4" />
-      <h3 className="text-xs font-black uppercase tracking-[0.2em] text-[var(--tokyo-cyan)]/40 mb-2">Scanner</h3>
-      <p className="text-[10px] text-[var(--tokyo-cyan)]/30 max-w-xs">Automated vulnerability scanning is coming in a future release.</p>
-    </div>
-  )
-}
+function ActivityTab() {
+  const { isConnected, logs, titusAlerts, clearTitusAlerts } = useProxyWebsocket()
+  const recentLogs = logs.slice(-50).reverse()
 
-// ─── Dashboard Module ────────────────────────────────────────────────────────
-
-export function DashboardModule() {
   return (
     <div className="flex flex-col h-full overflow-hidden bg-[var(--tokyo-panel)] p-2 gap-2 text-[var(--tokyo-cyan)] font-mono">
-      {/* Top half: Left and Right panes */}
+      {/* Top half: Engine Tasks & Live Event Log */}
       <div className="flex-1 flex flex-col lg:flex-row gap-2 min-h-0">
-        
-        {/* Left column: Tasks & Scans */}
-        <div className="w-full lg:w-[40%] flex flex-col border border-[var(--tokyo-border-cyan)] bg-[var(--tokyo-panel-2)] rounded-md overflow-hidden">
+        <div className="w-full lg:w-[35%] flex flex-col border border-[var(--tokyo-border-cyan)] bg-[var(--tokyo-panel-2)] rounded-md overflow-hidden">
           <div className="h-8 border-b border-[var(--tokyo-border-cyan)] bg-[var(--tokyo-panel-3)] flex items-center px-3 shrink-0">
-            <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--tokyo-magenta)]">Tasks & Scans</span>
+            <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--tokyo-magenta)]">Active Services</span>
           </div>
           <ScrollArea className="flex-1 p-3">
             <div className="flex flex-col gap-3">
               <div className="border border-[var(--tokyo-border-cyan)]/50 rounded bg-[var(--tokyo-panel)] p-3">
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-[11px] font-bold">Live passive crawl</span>
-                  <span className="text-[9px] text-[var(--tokyo-cyan)]/60">Running</span>
+                  <span className="text-[11px] font-bold">HTTP/HTTPS MITM Proxy</span>
+                  <span className={`text-[9px] ${isConnected ? "text-[var(--tokyo-green)]" : "text-red-400"}`}>
+                    {isConnected ? "Online" : "Offline"}
+                  </span>
                 </div>
                 <div className="w-full h-1 bg-[var(--tokyo-panel-2)] rounded-full overflow-hidden">
-                  <div className="h-full bg-[var(--tokyo-green)] w-full" />
+                  <div className={`h-full ${isConnected ? "bg-[var(--tokyo-green)] w-full" : "bg-red-500 w-1/4"}`} />
                 </div>
               </div>
               <div className="border border-[var(--tokyo-border-cyan)]/50 rounded bg-[var(--tokyo-panel)] p-3">
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-[11px] font-bold">Live audit</span>
-                  <span className="text-[9px] text-[var(--tokyo-cyan)]/60">Running</span>
+                  <span className="text-[11px] font-bold">Titus Passive Scanner</span>
+                  <span className="text-[9px] text-[var(--tokyo-cyan)]/70">
+                    {titusAlerts.length} finding(s)
+                  </span>
                 </div>
                 <div className="w-full h-1 bg-[var(--tokyo-panel-2)] rounded-full overflow-hidden">
                   <div className="h-full bg-[var(--tokyo-cyan)] w-full" />
@@ -639,102 +631,108 @@ export function DashboardModule() {
           </ScrollArea>
         </div>
 
-        {/* Middle-Right: Event Log */}
+        {/* Live Event Log */}
         <div className="flex-1 flex flex-col border border-[var(--tokyo-border-cyan)] bg-[var(--tokyo-panel-2)] rounded-md overflow-hidden">
-          <div className="h-8 border-b border-[var(--tokyo-border-cyan)] bg-[var(--tokyo-panel-3)] flex items-center px-3 shrink-0">
+          <div className="h-8 border-b border-[var(--tokyo-border-cyan)] bg-[var(--tokyo-panel-3)] flex items-center justify-between px-3 shrink-0">
             <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--tokyo-cyan)]">Event Log</span>
+            <span className="text-[9px] opacity-60">{logs.length} entries</span>
           </div>
           <ScrollArea className="flex-1 p-3">
-            <table className="w-full text-[10px] text-left">
-              <thead>
-                <tr className="border-b border-[var(--tokyo-border-cyan)]/30 text-[var(--tokyo-cyan)]/50">
-                  <th className="font-normal py-1 w-24">Time</th>
-                  <th className="font-normal py-1 w-20">Type</th>
-                  <th className="font-normal py-1">Message</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr className="border-b border-[var(--tokyo-border-cyan)]/10 hover:bg-[var(--tokyo-cyan-soft)] transition-colors">
-                  <td className="py-1.5 opacity-70">10:45:01 AM</td>
-                  <td className="py-1.5 text-[var(--tokyo-green)]">Info</td>
-                  <td className="py-1.5">Proxy listener started on 127.0.0.1:8081</td>
-                </tr>
-                <tr className="border-b border-[var(--tokyo-border-cyan)]/10 hover:bg-[var(--tokyo-cyan-soft)] transition-colors">
-                  <td className="py-1.5 opacity-70">10:45:02 AM</td>
-                  <td className="py-1.5 text-[var(--tokyo-green)]">Info</td>
-                  <td className="py-1.5">Meowl Proxy Engine initialized successfully</td>
-                </tr>
-                <tr className="border-b border-[var(--tokyo-border-cyan)]/10 hover:bg-[var(--tokyo-cyan-soft)] transition-colors">
-                  <td className="py-1.5 opacity-70">10:47:12 AM</td>
-                  <td className="py-1.5 text-[var(--status-warning)]">Warning</td>
-                  <td className="py-1.5">Upstream connection timeout for API endpoints</td>
-                </tr>
-              </tbody>
-            </table>
+            {recentLogs.length === 0 ? (
+              <div className="py-10 text-center text-[10px] opacity-40">Waiting for engine events...</div>
+            ) : (
+              <div className="space-y-1 text-[10px]">
+                {recentLogs.map((line, i) => {
+                  const lower = line.toLowerCase()
+                  const cls = lower.includes("error") || lower.includes("failed")
+                    ? "text-red-400"
+                    : lower.includes("warn")
+                      ? "text-amber-400"
+                      : "text-[var(--tokyo-cyan)]/80"
+                  return (
+                    <div key={i} className={`border-b border-[var(--tokyo-border-cyan)]/10 py-1 break-all ${cls}`}>
+                      {line}
+                    </div>
+                  )
+                })}
+              </div>
+            )}
           </ScrollArea>
         </div>
       </div>
 
-      {/* Bottom: Advisory/Issue Definitions */}
-      <div className="h-[40%] min-h-[250px] flex flex-col border border-[var(--tokyo-border-cyan)] bg-[var(--tokyo-panel-2)] rounded-md overflow-hidden">
-        <div className="h-8 border-b border-[var(--tokyo-border-cyan)] bg-[var(--tokyo-panel-3)] flex items-center px-3 shrink-0">
-          <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-red-400">Issue Activity</span>
+      {/* Bottom: Live Titus Passive Findings */}
+      <div className="h-[42%] min-h-[220px] flex flex-col border border-[var(--tokyo-border-cyan)] bg-[var(--tokyo-panel-2)] rounded-md overflow-hidden">
+        <div className="h-8 border-b border-[var(--tokyo-border-cyan)] bg-[var(--tokyo-panel-3)] flex items-center justify-between px-3 shrink-0">
+          <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-red-400">
+            Passive Secrets Findings ({titusAlerts.length})
+          </span>
+          {titusAlerts.length > 0 && (
+            <Button variant="ghost" size="sm" onClick={clearTitusAlerts} className="h-6 px-2 text-[9px] text-[var(--tokyo-cyan)]/60 hover:text-red-400">
+              <Trash2 className="size-3 mr-1" /> Clear
+            </Button>
+          )}
         </div>
-        <div className="flex-1 flex overflow-hidden">
-          <div className="w-[150px] border-r border-[var(--tokyo-border-cyan)] p-2">
-            <div className="flex flex-col gap-1 text-[11px]">
-              <div className="flex justify-between items-center bg-[var(--tokyo-panel)] px-2 py-1 rounded border border-red-500/30">
-                <span className="text-red-400">High</span>
-                <span>0</span>
-              </div>
-              <div className="flex justify-between items-center bg-[var(--tokyo-panel)] px-2 py-1 rounded border border-amber-500/30">
-                <span className="text-amber-400">Medium</span>
-                <span>3</span>
-              </div>
-              <div className="flex justify-between items-center bg-[var(--tokyo-panel)] px-2 py-1 rounded border border-yellow-500/30">
-                <span className="text-yellow-400">Low</span>
-                <span>12</span>
-              </div>
-              <div className="flex justify-between items-center bg-[var(--tokyo-panel)] px-2 py-1 rounded border border-[var(--tokyo-border-cyan)]">
-                <span className="text-[var(--tokyo-cyan)]/70">Information</span>
-                <span>45</span>
-              </div>
+        <ScrollArea className="flex-1">
+          {titusAlerts.length === 0 ? (
+            <div className="py-12 text-center text-[10px] opacity-40">
+              No secrets or sensitive tokens detected in proxied traffic yet.
             </div>
-          </div>
-          <ScrollArea className="flex-1">
+          ) : (
             <table className="w-full text-[10px] text-left">
               <thead>
                 <tr className="border-b border-[var(--tokyo-border-cyan)]/30 text-[var(--tokyo-cyan)]/50 bg-[var(--tokyo-panel-3)]/50">
-                  <th className="font-normal py-1 px-3 w-32">Severity</th>
-                  <th className="font-normal py-1">Issue Definition</th>
-                  <th className="font-normal py-1">Host</th>
-                  <th className="font-normal py-1">Path</th>
+                  <th className="font-normal py-1 px-3 w-24">Source</th>
+                  <th className="font-normal py-1 px-3">Rule</th>
+                  <th className="font-normal py-1 px-3">Target</th>
+                  <th className="font-normal py-1 px-3">Match</th>
                 </tr>
               </thead>
               <tbody>
-                <tr className="border-b border-[var(--tokyo-border-cyan)]/10 hover:bg-[var(--tokyo-cyan-soft)] transition-colors cursor-pointer">
-                  <td className="py-1.5 px-3 text-amber-400 flex items-center gap-2">
-                    <div className="size-2 rounded-full bg-amber-400" />
-                    Medium
-                  </td>
-                  <td className="py-1.5">Strict-Transport-Security not enforced</td>
-                  <td className="py-1.5">api.example.com</td>
-                  <td className="py-1.5">/v1/auth</td>
-                </tr>
-                <tr className="border-b border-[var(--tokyo-border-cyan)]/10 hover:bg-[var(--tokyo-cyan-soft)] transition-colors cursor-pointer">
-                  <td className="py-1.5 px-3 text-yellow-400 flex items-center gap-2">
-                    <div className="size-2 rounded-full bg-yellow-400" />
-                    Low
-                  </td>
-                  <td className="py-1.5">Server header reveals version</td>
-                  <td className="py-1.5">example.com</td>
-                  <td className="py-1.5">/</td>
-                </tr>
+                {titusAlerts.map((alert, idx) => (
+                  <tr key={`${alert.req_id}-${idx}`} className="border-b border-[var(--tokyo-border-cyan)]/10 hover:bg-[var(--tokyo-cyan-soft)]">
+                    <td className="py-1.5 px-3 text-red-400 font-bold">{alert.source}</td>
+                    <td className="py-1.5 px-3">{alert.rule_name || alert.rule_id}</td>
+                    <td className="py-1.5 px-3 truncate max-w-[240px]">{alert.url}</td>
+                    <td className="py-1.5 px-3 text-amber-300 truncate max-w-[260px]">{alert.match}</td>
+                  </tr>
+                ))}
               </tbody>
             </table>
-          </ScrollArea>
-        </div>
+          )}
+        </ScrollArea>
       </div>
     </div>
+  )
+}
+
+// ─── Dashboard Module ────────────────────────────────────────────────────────
+
+export function DashboardModule() {
+  return (
+    <Tabs defaultValue="status" className="flex h-full flex-col overflow-hidden">
+      <div className="border-b border-[var(--tokyo-border-cyan)] px-3 shrink-0 bg-[var(--tokyo-panel-2)]">
+        <TabsList className="h-9 bg-transparent gap-1 p-1">
+          <TabsTrigger value="status" className="h-7 text-[10px] font-bold uppercase tracking-widest px-4 data-[state=active]:bg-[var(--tokyo-magenta-soft)] data-[state=active]:text-[var(--tokyo-magenta)] text-[var(--tokyo-cyan)]/60 rounded-md">
+            Status & Session
+          </TabsTrigger>
+          <TabsTrigger value="activity" className="h-7 text-[10px] font-bold uppercase tracking-widest px-4 data-[state=active]:bg-[var(--tokyo-magenta-soft)] data-[state=active]:text-[var(--tokyo-magenta)] text-[var(--tokyo-cyan)]/60 rounded-md">
+            Activity & Findings
+          </TabsTrigger>
+          <TabsTrigger value="profile" className="h-7 text-[10px] font-bold uppercase tracking-widest px-4 data-[state=active]:bg-[var(--tokyo-magenta-soft)] data-[state=active]:text-[var(--tokyo-magenta)] text-[var(--tokyo-cyan)]/60 rounded-md">
+            Network Profile
+          </TabsTrigger>
+        </TabsList>
+      </div>
+      <TabsContent value="status" className="flex-1 m-0 overflow-hidden flex flex-col">
+        <StatusTab />
+      </TabsContent>
+      <TabsContent value="activity" className="flex-1 m-0 overflow-hidden flex flex-col">
+        <ActivityTab />
+      </TabsContent>
+      <TabsContent value="profile" className="flex-1 m-0 overflow-hidden flex flex-col">
+        <ProfileTab />
+      </TabsContent>
+    </Tabs>
   )
 }

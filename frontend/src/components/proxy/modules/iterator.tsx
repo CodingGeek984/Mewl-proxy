@@ -14,7 +14,7 @@ import { useProxyWebsocket } from "@/lib/proxy-store"
 import { EventsOn } from "@wailsjs/runtime/runtime"
 import { PayloadsTab } from "./iterator-payloads"
 import type { AttackSandbox, FuzzResult, AttackType } from "./iterator-types"
-import { createDefaultSandbox, statusColor, matchesFilter, DEFAULT_REQUEST } from "./iterator-types"
+import { createDefaultSandbox, statusColor, matchesFilter, DEFAULT_REQUEST, applyAllSteps } from "./iterator-types"
 
 // ─── Main Module ─────────────────────────────────────────────────────────────
 export function IteratorModule() {
@@ -75,10 +75,15 @@ export function IteratorModule() {
   useEffect(() => {
     if (!sb.selectedResultId) return
     // @ts-ignore
-    window.go?.backend?.App?.GetFuzzDetail?.(sb.selectedResultId).then((data: any) => {
-      if (data) updateActive({ inspectorReq: data.request || "", inspectorRes: data.response || "" })
+    window.go?.backend?.App?.GetFuzzResponse?.(sb.selectedResultId).then((data: any) => {
+      if (data && data.ok !== false) {
+        updateActive({
+          inspectorReq: data.rawRequest || data.request || "",
+          inspectorRes: data.rawResponse || data.response || "",
+        })
+      }
     }).catch(() => {})
-  }, [sb.selectedResultId])
+  }, [sb.selectedResultId, updateActive])
 
   // Markers
   const markers = useMemo(() => {
@@ -113,19 +118,65 @@ export function IteratorModule() {
     updateActive({ rawRequest: m })
   }, [sb.rawRequest, updateActive])
 
+  const hasPayloadSource = useMemo(() => {
+    const ps = sb.payloadSets[0]
+    if (!ps) return false
+    if (ps.config.type === "Simple list") return !!ps.config.simpleText?.trim()
+    if (ps.config.type === "Null payloads") return (ps.config.nullCount || 0) > 0
+    if (ps.config.type === "Brute forcer") return (ps.config.bruteCharset || "").length > 0
+    if (ps.config.type === "Numbers") return true
+    return false
+  }, [sb.payloadSets])
+
+  const estimateSetCount = (ps: typeof sb.payloadSets[0]): number => {
+    const c = ps.config
+    if (c.type === "Simple list") return c.simpleText.split("\n").filter(l => l.trim() !== "").length
+    if (c.type === "Null payloads") return Math.max(0, c.nullCount || 0)
+    if (c.type === "Numbers") {
+      const step = Math.abs(c.numStep || 1)
+      return Math.floor(Math.abs(c.numTo - c.numFrom) / step) + 1
+    }
+    if (c.type === "Brute forcer") {
+      const n = (c.bruteCharset || "").length
+      if (n === 0) return 0
+      let sum = 0
+      const minL = Math.max(1, c.bruteMin || 1)
+      const maxL = Math.max(minL, c.bruteMax || minL)
+      for (let l = minL; l <= maxL; l++) sum += Math.pow(n, l)
+      return Math.min(sum, 50000)
+    }
+    return 0
+  }
+
   const startFuzz = useCallback(async () => {
-    const ps = sb.payloadSets[0]; if (!ps || !ps.config.simpleText?.trim()) return
-    const total = ps.config.simpleText.split("\n").filter(Boolean).length * Math.max(1, markers.length || 1)
+    if (!hasPayloadSource) return
+    const setCounts = sb.payloadSets.map(estimateSetCount)
+    const markerCount = Math.max(1, markers.length || 1)
+    let total = setCounts[0] || 0
+    if (sb.attackType === "sniper") total = (setCounts[0] || 0) * markerCount
+    else if (sb.attackType === "battering ram") total = setCounts[0] || 0
+    else if (sb.attackType === "pitchfork") total = Math.min(...setCounts.filter(n => n > 0))
+    else if (sb.attackType === "cluster bomb") total = setCounts.reduce((acc, n) => acc * Math.max(1, n), 1)
+
     updateActive({ state: "running", results: [], progress: { done: 0, total }, elapsed: 0, startTime: Date.now(), errorCount: 0 })
     let req = sb.rawRequest
     if (interacterPayload?.trim()) req = req.replace(/\{\{interacter\}\}/g, interacterPayload)
+
+    const processedConfigs = sb.payloadSets.map(ps => {
+      if (ps.config.type === "Simple list" && ps.processingSteps.length > 0) {
+        const lines = ps.config.simpleText.split("\n").filter(l => l.trim() !== "")
+        return { ...ps.config, simpleText: lines.map(l => applyAllSteps(l, ps.processingSteps)).join("\n") }
+      }
+      return ps.config
+    })
+
     // @ts-ignore
     await window.go?.backend?.App?.StartFuzzer?.({
       session_id: sb.id, target_url: sb.targetUrl, raw_request: req,
-      payload_configs: sb.payloadSets.map(ps => ps.config), attack_type: sb.attackType,
+      payload_configs: processedConfigs, attack_type: sb.attackType,
       fuzz_keyword: sb.fuzzKeyword, threads: sb.options.threads, timeout_ms: sb.options.timeout * 1000, delay_ms: sb.options.delay,
     })
-  }, [sb, markers, interacterPayload, updateActive])
+  }, [sb, markers, hasPayloadSource, interacterPayload, updateActive])
 
   const stopFuzz = useCallback(async () => {
     // @ts-ignore
@@ -163,14 +214,14 @@ export function IteratorModule() {
     <Tabs value={activeTab} onValueChange={v => setActiveTab(v as any)} className="flex flex-col h-full overflow-hidden">
       {/* Top Tab Bar — matches Proxy/Dashboard style */}
       <div className="flex items-center shrink-0 border-b" style={{ borderColor: 'var(--border-default)' }}>
-        <TabsList className="h-9 bg-muted/5 gap-1 p-1 border-b-0 rounded-lg">
-          <TabsTrigger value="execution" className="h-7 text-[10px] font-bold uppercase tracking-widest px-4 data-[state=active]:bg-sky-500 data-[state=active]:text-white text-muted-foreground/60 hover:text-foreground hover:bg-muted/20 rounded-md transition-all duration-200">
+        <TabsList className="h-9 bg-[#131316] gap-1 p-1 border-b-0 rounded-md">
+          <TabsTrigger value="execution" className="h-7 text-[10px] font-semibold uppercase tracking-widest px-4 data-[state=active]:bg-[#1E1E22] data-[state=active]:text-[#D946EF] text-[#71717A] hover:text-[#F4F4F5] rounded transition-colors">
             Execution
           </TabsTrigger>
-          <TabsTrigger value="payloads" className="h-7 text-[10px] font-bold uppercase tracking-widest px-4 data-[state=active]:bg-sky-500 data-[state=active]:text-white text-muted-foreground/60 hover:text-foreground hover:bg-muted/20 rounded-md transition-all duration-200">
+          <TabsTrigger value="payloads" className="h-7 text-[10px] font-semibold uppercase tracking-widest px-4 data-[state=active]:bg-[#1E1E22] data-[state=active]:text-[#D946EF] text-[#71717A] hover:text-[#F4F4F5] rounded transition-colors">
             Payloads
           </TabsTrigger>
-          <TabsTrigger value="results" className="h-7 text-[10px] font-bold uppercase tracking-widest px-4 data-[state=active]:bg-sky-500 data-[state=active]:text-white text-muted-foreground/60 hover:text-foreground hover:bg-muted/20 rounded-md transition-all duration-200">
+          <TabsTrigger value="results" className="h-7 text-[10px] font-semibold uppercase tracking-widest px-4 data-[state=active]:bg-[#1E1E22] data-[state=active]:text-[#D946EF] text-[#71717A] hover:text-[#F4F4F5] rounded transition-colors">
             Results
           </TabsTrigger>
         </TabsList>
@@ -183,9 +234,8 @@ export function IteratorModule() {
             </span>
           )}
           {(sb.state === "idle" || sb.state === "done") ? (
-            <Button size="sm" onClick={startFuzz} disabled={!sb.payloadSets[0]?.config?.simpleText?.trim()}
-              className="h-7 px-3 text-[10px] uppercase font-bold tracking-widest gap-1.5 text-white"
-              style={{ background: 'var(--accent)', boxShadow: '0 0 0 1px rgba(94,106,210,0.5), 0 4px 12px rgba(94,106,210,0.3), inset 0 1px 0 0 rgba(255,255,255,0.15)' }}>
+            <Button size="sm" onClick={startFuzz} disabled={!hasPayloadSource}
+              className="cta-accent h-7 px-3 text-[10px] uppercase tracking-widest gap-1.5 rounded-md">
               <Play className="size-3" /> Start
             </Button>
           ) : (
@@ -327,7 +377,7 @@ export function IteratorModule() {
                   <Button size="sm" variant="ghost" className="h-5 px-2 text-[10px] uppercase font-bold tracking-widest text-emerald-400" onClick={autoMarkers}>Auto §</Button>
                   <div className="flex-1" />
                   <Button size="sm" variant="ghost" className="h-5 px-2 text-[9px] uppercase gap-1" style={{ color: 'var(--foreground-subtle)' }}
-                    onClick={() => { const last = requests[requests.length - 1]; if (last?.request_raw) updateActive({ rawRequest: last.request_raw, targetUrl: `${last.tls ? "https" : "http"}://${last.host}` }) }}>
+                    onClick={() => { const last = requests[0]; if (last?.request_raw) updateActive({ rawRequest: last.request_raw, targetUrl: `${last.tls ? "https" : "http"}://${last.host}` }) }}>
                     <Copy className="size-2.5" /> Import
                   </Button>
                 </div>

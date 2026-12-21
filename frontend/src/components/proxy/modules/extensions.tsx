@@ -12,8 +12,7 @@ import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 import { Badge } from "@/components/ui/badge"
 import { ScrollArea } from "@/components/ui/scroll-area"
-// @ts-ignore
-import * as App from "@wailsjs/go/backend/App"
+import * as api from "@/lib/backend-api"
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -86,9 +85,7 @@ function loadScripts(): CustomScript[] {
 
 function saveScripts(scripts: CustomScript[]) {
   localStorage.setItem(SCRIPTS_KEY, JSON.stringify(scripts))
-  try {
-    App.SaveCustomScripts(scripts)
-  } catch(e) { console.error("Failed to sync scripts with backend", e) }
+  api.saveCustomScripts(scripts).catch(e => console.error("Failed to sync scripts with backend", e))
 }
 
 // ─── Category Helpers ────────────────────────────────────────────────────────
@@ -99,10 +96,10 @@ const CATEGORY_ICONS: Record<string, any> = {
 }
 
 const CATEGORY_COLORS: Record<string, string> = {
-  Scanner: "text-red-400 bg-red-500/10 border-red-500/20",
-  Discovery: "text-purple-400 bg-purple-500/10 border-purple-500/20",
-  Utility: "text-[var(--accent)] bg-sky-500/10 border-sky-500/20",
-  Automation: "text-emerald-400 bg-emerald-500/10 border-emerald-500/20",
+  Scanner: "text-[#FF0080] bg-[#FF0080]/10 border-[#FF0080]/30",
+  Discovery: "text-[#D946EF] bg-[#D946EF]/10 border-[#D946EF]/30",
+  Utility: "text-[#E879F9] bg-[#D946EF]/10 border-[#27272A]",
+  Automation: "text-[#22C55E] bg-[#22C55E]/10 border-[#22C55E]/30",
 }
 
 // ─── Extension Card ──────────────────────────────────────────────────────────
@@ -216,7 +213,7 @@ function onResponse(raw) {
       <textarea
         value={code}
         onChange={e => setCode(e.target.value)}
-        className="flex-1 p-3 text-[11px] font-mono bg-[#0a0a0a] text-foreground/80 resize-none outline-none leading-relaxed custom-scrollbar"
+        className="flex-1 p-3 text-[11px] font-mono bg-[#131316] text-[#F4F4F5] resize-none outline-none leading-relaxed custom-scrollbar"
         spellCheck={false}
       />
     </div>
@@ -228,13 +225,28 @@ function onResponse(raw) {
 export function ExtensionsModule() {
   const [extensions, setExtensions] = useState<Extension[]>(loadExtensions)
   const [scripts, setScripts] = useState<CustomScript[]>(loadScripts)
+  const [scriptsHydrated, setScriptsHydrated] = useState(false)
   const [searchInstalled, setSearchInstalled] = useState("")
   const [searchScripts, setSearchScripts] = useState("")
   const [editingScript, setEditingScript] = useState<CustomScript | null | "new">(null)
 
+  // Hydrate scripts from backend DB on mount
+  useEffect(() => {
+    api.getCustomScripts()
+      .then((backendScripts) => {
+        if (Array.isArray(backendScripts) && backendScripts.length > 0) {
+          setScripts(backendScripts)
+        }
+      })
+      .catch(() => {})
+      .finally(() => setScriptsHydrated(true))
+  }, [])
+
   // Persist on change
   useEffect(() => { saveExtensions(extensions) }, [extensions])
-  useEffect(() => { saveScripts(scripts) }, [scripts])
+  useEffect(() => {
+    if (scriptsHydrated) saveScripts(scripts)
+  }, [scripts, scriptsHydrated])
 
   const toggleExtension = useCallback((id: string) => {
     setExtensions(prev => prev.map(e => e.id === id ? { ...e, enabled: !e.enabled } : e))
@@ -285,18 +297,18 @@ export function ExtensionsModule() {
 
   return (
     <Tabs defaultValue="installed" className="flex h-full flex-col overflow-hidden">
-      <div className="border-b px-3 shrink-0 bg-background/80 backdrop-blur-md z-30">
-        <TabsList className="h-9 bg-muted/5 gap-1 p-1 border-b-0 rounded-lg">
+      <div className="border-b border-[#27272A] px-3 shrink-0 bg-[#17171A] z-30">
+        <TabsList className="h-9 bg-transparent gap-1 p-1 border-b-0 rounded-md">
           <TabsTrigger
             value="installed"
-            className="h-7 text-[10px] font-bold uppercase tracking-widest px-4 data-[state=active]:bg-sky-500 data-[state=active]:text-white text-muted-foreground/60 hover:text-foreground hover:bg-muted/20 rounded-md transition-all duration-200 gap-1.5"
+            className="h-7 text-[10px] font-semibold uppercase tracking-widest px-4 data-[state=active]:bg-[#1E1E22] data-[state=active]:text-[#D946EF] text-[#71717A] hover:text-[#F4F4F5] rounded transition-colors gap-1.5"
           >
             <Puzzle className="size-3" />
             Extensions ({extensions.length})
           </TabsTrigger>
           <TabsTrigger
             value="scripts"
-            className="h-7 text-[10px] font-bold uppercase tracking-widest px-4 data-[state=active]:bg-sky-500 data-[state=active]:text-white text-muted-foreground/60 hover:text-foreground hover:bg-muted/20 rounded-md transition-all duration-200 gap-1.5"
+            className="h-7 text-[10px] font-semibold uppercase tracking-widest px-4 data-[state=active]:bg-[#1E1E22] data-[state=active]:text-[#D946EF] text-[#71717A] hover:text-[#F4F4F5] rounded transition-colors gap-1.5"
           >
             <Code2 className="size-3" />
             Scripts ({scripts.length})
@@ -349,8 +361,8 @@ export function ExtensionsModule() {
               />
             </div>
             <Button
-              size="sm" variant="outline"
-              className="h-7 px-3 text-[10px] uppercase font-bold tracking-widest border-purple-500/30 text-purple-400 hover:bg-purple-500/10 gap-1.5"
+              size="sm"
+              className="cta-accent h-7 px-3 text-[10px] uppercase tracking-widest rounded-md gap-1.5"
               onClick={() => setEditingScript("new")}
             >
               <Plus className="size-3" /> New Script

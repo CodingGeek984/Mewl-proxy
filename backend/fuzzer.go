@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"meowl/backend/traffic"
@@ -75,7 +76,25 @@ var (
 	// Response Caching
 	fuzzStoreMu  sync.RWMutex
 	fuzzStore    = make(map[string]FuzzResponseStore) // keyed by ID
+	fuzzSeq      uint64
 )
+
+const markerDelimLen = len("§")
+
+func emitFuzzerEvent(wailsCtx context.Context, eventName string, payload interface{}) {
+	if wailsCtx != nil {
+		runtime.EventsEmit(wailsCtx, eventName, payload)
+	}
+	proxyMu.RLock()
+	hub := currentHub
+	proxyMu.RUnlock()
+	if hub != nil {
+		select {
+		case hub.Broadcast <- WSMessage{Type: eventName, Data: payload}:
+		default:
+		}
+	}
+}
 
 func init() {
 	tr := &http.Transport{
@@ -298,9 +317,16 @@ func StartFuzzerEngine(ctx context.Context, opts FuzzOptions) error {
 	fuzzStoreMu.Unlock()
 
 	fuzzPaused = false
-	fuzzCtx, cancel := context.WithCancel(ctx)
+	baseCtx := ctx
+	if baseCtx == nil {
+		baseCtx = context.Background()
+	}
+	fuzzCtx, cancel := context.WithCancel(baseCtx)
 	fuzzCancelFunc = cancel
 
+	if opts.Threads <= 0 {
+		opts.Threads = 10
+	}
 	tmo := opts.TimeoutMs
 	if tmo <= 0 { tmo = 10000 }
 	httpClient.Timeout = time.Duration(tmo) * time.Millisecond
@@ -311,7 +337,7 @@ func StartFuzzerEngine(ctx context.Context, opts FuzzOptions) error {
 
 	go func() {
 		defer cancel()
-		defer runtime.EventsEmit(ctx, "fuzzer_done")
+		defer emitFuzzerEvent(ctx, "fuzzer_done", opts.SessionID)
 
 		if markersCount == 0 {
 			if opts.AttackType == "sniper" && len(opts.PayloadConfigs) > 0 {
@@ -367,8 +393,9 @@ func fireRequest(fuzzCtx context.Context, wailsCtx context.Context, opts FuzzOpt
 	start := time.Now()
 	payloadStr := strings.Join(payloads, " | ")
 	
-	lines := strings.SplitN(rawReq, "\n", 2)
-	if len(lines) < 2 { return }
+	headerBlock, bodyStr := splitRawHTTP(rawReq)
+	lines := strings.SplitN(headerBlock, "\n", 2)
+	if len(lines) == 0 || strings.TrimSpace(lines[0]) == "" { return }
 	requestLine := strings.Split(strings.TrimSpace(lines[0]), " ")
 	method := "GET"
 	reqPath := "/"
@@ -379,15 +406,12 @@ func fireRequest(fuzzCtx context.Context, wailsCtx context.Context, opts FuzzOpt
 
 	u, err := url.Parse(opts.TargetURL)
 	if err != nil { return }
-	fullURL := fmt.Sprintf("%s://%s%s", u.Scheme, u.Host, reqPath)
-
-	bodyParts := strings.SplitN(rawReq, "\r\n\r\n", 2)
-	if len(bodyParts) < 2 {
-		bodyParts = strings.SplitN(rawReq, "\n\n", 2)
-	}
-	var reqBody io.Reader
-	if len(bodyParts) > 1 && strings.TrimSpace(bodyParts[1]) != "" {
-		reqBody = strings.NewReader(bodyParts[1])
+	fullURL := reqPath
+	if !strings.HasPrefix(reqPath, "http://") && !strings.HasPrefix(reqPath, "https://") {
+		if !strings.HasPrefix(reqPath, "/") {
+			reqPath = "/" + reqPath
+		}
+		fullURL = fmt.Sprintf("%s://%s%s", u.Scheme, u.Host, reqPath)
 	}
 
 	// 3 Retries mechanism
@@ -396,10 +420,14 @@ func fireRequest(fuzzCtx context.Context, wailsCtx context.Context, opts FuzzOpt
 	var req *http.Request
 	
 	for attempt := 0; attempt < 3; attempt++ {
+		var reqBody io.Reader
+		if bodyStr != "" {
+			reqBody = strings.NewReader(bodyStr)
+		}
 		req, err = http.NewRequestWithContext(fuzzCtx, method, fullURL, reqBody)
 		if err != nil { break }
 
-		headerLines := strings.Split(bodyParts[0], "\n")[1:]
+		headerLines := strings.Split(headerBlock, "\n")[1:]
 		for _, line := range headerLines {
 			line = strings.TrimSpace(line)
 			if line == "" { continue }
@@ -425,10 +453,11 @@ func fireRequest(fuzzCtx context.Context, wailsCtx context.Context, opts FuzzOpt
 		time.Sleep(500 * time.Millisecond)
 	}
 
-	uid := fmt.Sprintf("req_%d_%d", time.Now().UnixNano(), len(fuzzStore))
+	seq := atomic.AddUint64(&fuzzSeq, 1)
+	uid := fmt.Sprintf("req_%d_%d", time.Now().UnixNano(), seq)
 
 	if err != nil {
-		runtime.EventsEmit(wailsCtx, "fuzzer_result", FuzzResult{SessionID: opts.SessionID, ID: uid, Payload: payloadStr, TimeMs: int(time.Since(start).Milliseconds()), Error: err.Error()})
+		emitFuzzerEvent(wailsCtx, "fuzzer_result", FuzzResult{SessionID: opts.SessionID, ID: uid, Payload: payloadStr, TimeMs: int(time.Since(start).Milliseconds()), Error: err.Error()})
 		return
 	}
 	defer resp.Body.Close()
@@ -448,7 +477,7 @@ func fireRequest(fuzzCtx context.Context, wailsCtx context.Context, opts FuzzOpt
 		}
 	}
 	reqDump.WriteString("\r\n")
-	if len(bodyParts) > 1 { reqDump.WriteString(bodyParts[1]) }
+	if bodyStr != "" { reqDump.WriteString(bodyStr) }
 
 	// Format Response Dump
 	var resDump strings.Builder
@@ -510,7 +539,7 @@ func fireRequest(fuzzCtx context.Context, wailsCtx context.Context, opts FuzzOpt
 	}
 
 	if fuzzCtx.Err() == nil {
-		runtime.EventsEmit(wailsCtx, "fuzzer_result", res)
+		emitFuzzerEvent(wailsCtx, "fuzzer_result", res)
 	}
 }
 
@@ -523,7 +552,7 @@ func createRequest(baseReq string, matches [][]int, payloads []string) string {
 		if i < len(payloads) {
 			builder.WriteString(payloads[i])
 		} else {
-			markerText := baseReq[match[0]+1:match[1]-1]
+			markerText := baseReq[match[0]+markerDelimLen : match[1]-markerDelimLen]
 			builder.WriteString(markerText)
 		}
 		lastIdx = match[1]
@@ -548,7 +577,7 @@ func runIntruderSniper(ctx context.Context, wCtx context.Context, opts FuzzOptio
 			
 			payloads := make([]string, len(matches))
 			for j, m := range matches {
-				if j == i { payloads[j] = word } else { payloads[j] = opts.RawRequest[m[0]+1:m[1]-1] }
+				if j == i { payloads[j] = word } else { payloads[j] = opts.RawRequest[m[0]+markerDelimLen : m[1]-markerDelimLen] }
 			}
 			reqText := createRequest(opts.RawRequest, matches, payloads)
 			
@@ -602,7 +631,7 @@ func runIntruderPitchfork(ctx context.Context, wCtx context.Context, opts FuzzOp
 				payloads[j] = word
 				allDone = false
 			} else {
-				payloads[j] = opts.RawRequest[matches[j][0]+1:matches[j][1]-1]
+				payloads[j] = opts.RawRequest[matches[j][0]+markerDelimLen : matches[j][1]-markerDelimLen]
 			}
 		}
 		
@@ -646,7 +675,7 @@ func runIntruderClusterBomb(ctx context.Context, wCtx context.Context, opts Fuzz
 			
 			finalPayloads := make([]string, len(matches))
 			for i := range matches {
-				if i < len(currentPayloads) { finalPayloads[i] = currentPayloads[i] } else { finalPayloads[i] = opts.RawRequest[matches[i][0]+1:matches[i][1]-1] }
+				if i < len(currentPayloads) { finalPayloads[i] = currentPayloads[i] } else { finalPayloads[i] = opts.RawRequest[matches[i][0]+markerDelimLen : matches[i][1]-markerDelimLen] }
 			}
 			reqText := createRequest(opts.RawRequest, matches, finalPayloads)
 			

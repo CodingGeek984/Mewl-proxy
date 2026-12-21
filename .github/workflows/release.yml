@@ -1,0 +1,203 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build (${{ matrix.label }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: linux-amd64-webkit41
+            runner: ubuntu-24.04
+            os: linux
+            arch: amd64
+            goarch: amd64
+            webkit: "4.1"
+          - label: linux-amd64-webkit40
+            runner: ubuntu-22.04
+            os: linux
+            arch: amd64
+            goarch: amd64
+            webkit: "4.0"
+          - label: darwin-arm64
+            runner: macos-14
+            os: darwin
+            arch: arm64
+            goarch: arm64
+          - label: darwin-amd64
+            runner: macos-15-intel
+            os: darwin
+            arch: amd64
+            goarch: amd64
+          - label: windows-amd64
+            runner: windows-latest
+            os: windows
+            arch: amd64
+            goarch: amd64
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "stable"
+          check-latest: true
+
+      - name: Configure Go toolchain
+        run: echo "GOTOOLCHAIN=auto" >> $GITHUB_ENV
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Linux dependencies (webkit2gtk-4.1)
+        if: matrix.os == 'linux' && matrix.webkit == '4.1'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
+
+      - name: Install Linux dependencies (webkit2gtk-4.0)
+        if: matrix.os == 'linux' && matrix.webkit == '4.0'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.0-dev
+
+      - name: Run Go backend tests
+        if: matrix.label == 'linux-amd64-webkit41'
+        run: go test -v ./backend/...
+
+      - name: Install Wails CLI
+        run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.12.0
+
+      - name: Install and build frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Build (Linux webkit2gtk-4.1)
+        if: matrix.os == 'linux' && matrix.webkit == '4.1'
+        env:
+          CGO_ENABLED: 1
+          GOARCH: ${{ matrix.goarch }}
+        run: |
+          $(go env GOPATH)/bin/wails build -s -tags webkit2_41 -platform linux/${{ matrix.goarch }}
+          ls -la build/bin
+          mkdir -p dist
+          BIN=$(find build/bin -maxdepth 1 -type f -name 'meowl*' | head -n1)
+          if [ -z "$BIN" ]; then echo "binary not found"; exit 1; fi
+          cp "$BIN" dist/meowl
+          chmod +x dist/meowl
+          cat > dist/README-INSTALL.txt << 'TXT'
+          Meowl (Linux - WebKit2GTK 4.1)
+          1. Runtime deps (Ubuntu 24.04 / Linux Mint 22+ / Debian 13+ / Arch / Fedora):
+             Debian/Ubuntu: sudo apt install libgtk-3-0t64 libwebkit2gtk-4.1-0
+             Fedora:        sudo dnf install gtk3 webkit2gtk4.1
+             Arch:          sudo pacman -S gtk3 webkit2gtk-4.1
+          2. Run: ./meowl
+          TXT
+          tar -C dist -czf meowl-linux-${{ matrix.arch }}-webkit41.tar.gz .
+          cp meowl-linux-${{ matrix.arch }}-webkit41.tar.gz meowl-linux-${{ matrix.arch }}.tar.gz
+
+      - name: Build (Linux webkit2gtk-4.0)
+        if: matrix.os == 'linux' && matrix.webkit == '4.0'
+        env:
+          CGO_ENABLED: 1
+          GOARCH: ${{ matrix.goarch }}
+        run: |
+          $(go env GOPATH)/bin/wails build -s -platform linux/${{ matrix.goarch }}
+          ls -la build/bin
+          mkdir -p dist
+          BIN=$(find build/bin -maxdepth 1 -type f -name 'meowl*' | head -n1)
+          if [ -z "$BIN" ]; then echo "binary not found"; exit 1; fi
+          cp "$BIN" dist/meowl
+          chmod +x dist/meowl
+          cat > dist/README-INSTALL.txt << 'TXT'
+          Meowl (Linux - WebKit2GTK 4.0)
+          1. Runtime deps (Ubuntu 22.04 / Debian 12):
+             Debian/Ubuntu: sudo apt install libgtk-3-0 libwebkit2gtk-4.0-37
+             Fedora:        sudo dnf install gtk3 webkit2gtk4.0
+             Arch:          sudo pacman -S gtk3 webkit2gtk
+          2. Run: ./meowl
+          TXT
+          tar -C dist -czf meowl-linux-${{ matrix.arch }}-webkit40.tar.gz .
+
+      - name: Build (macOS)
+        if: matrix.os == 'darwin'
+        env:
+          CGO_ENABLED: 1
+          GOARCH: ${{ matrix.goarch }}
+        run: |
+          $(go env GOPATH)/bin/wails build -s -platform darwin/${{ matrix.goarch }}
+          ls -la build/bin
+          mkdir -p dist
+          APP=$(find build/bin -maxdepth 2 -type d -name '*.app' | head -n1 || true)
+          if [ -n "$APP" ]; then
+            cp -R "$APP" dist/Meowl.app
+          else
+            BIN=$(find build/bin -maxdepth 1 -type f | head -n1)
+            if [ -z "$BIN" ]; then echo "build output not found"; exit 1; fi
+            cp "$BIN" dist/meowl
+            chmod +x dist/meowl
+          fi
+          (cd dist && zip -r ../meowl-darwin-${{ matrix.arch }}.zip .)
+
+      - name: Build (Windows)
+        if: matrix.os == 'windows'
+        env:
+          CGO_ENABLED: 1
+          GOARCH: ${{ matrix.goarch }}
+        shell: bash
+        run: |
+          $(go env GOPATH)/bin/wails build -s -platform windows/${{ matrix.goarch }}
+          ls -la build/bin || true
+          mkdir -p dist
+          BIN=$(find build/bin -maxdepth 2 -type f -name '*.exe' | head -n1)
+          if [ -z "$BIN" ]; then echo "exe not found"; exit 1; fi
+          cp "$BIN" dist/meowl.exe
+          powershell -Command "Compress-Archive -Path 'dist/*' -DestinationPath 'meowl-windows-${{ matrix.arch }}.zip' -Force"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: meowl-${{ matrix.label }}
+          path: |
+            meowl-*.tar.gz
+            meowl-*.zip
+          if-no-files-found: error
+
+  release:
+    name: Publish Release
+    needs: build
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/')
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: List artifacts
+        run: ls -la artifacts
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/*
+          generate_release_notes: true
+          draft: false
+          prerelease: false
