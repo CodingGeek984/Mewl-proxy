@@ -111,17 +111,25 @@ ensure_path_hint() {
   esac
 }
 
-detect_linux_webkit() {
-  if command -v ldconfig >/dev/null 2>&1; then
-    if ldconfig -p 2>/dev/null | grep -q 'libwebkit2gtk-4.1'; then
-      echo "webkit41"
-      return
-    fi
-    if ldconfig -p 2>/dev/null | grep -q 'libwebkit2gtk-4.0'; then
-      echo "webkit40"
-      return
-    fi
+TMP_DIR=""
+cleanup() {
+  if [ -n "${TMP_DIR:-}" ] && [ -d "$TMP_DIR" ]; then
+    rm -rf "$TMP_DIR"
   fi
+}
+trap cleanup EXIT
+
+detect_linux_webkit() {
+  local ldcache=""
+  if command -v ldconfig >/dev/null 2>&1; then
+    ldcache="$(ldconfig -p 2>/dev/null || true)"
+  elif [ -x /sbin/ldconfig ]; then
+    ldcache="$(/sbin/ldconfig -p 2>/dev/null || true)"
+  fi
+  case "$ldcache" in
+    *libwebkit2gtk-4.1*) echo "webkit41"; return ;;
+    *libwebkit2gtk-4.0*) echo "webkit40"; return ;;
+  esac
   if command -v pkg-config >/dev/null 2>&1; then
     if pkg-config --exists webkit2gtk-4.1 2>/dev/null; then
       echo "webkit41"
@@ -201,10 +209,21 @@ install_linux() {
 check_linux_runtime_deps() {
   # Wails/webview apps on Linux need webkit2gtk and gtk3 at runtime.
   local missing=()
+  local ldcache=""
   if command -v ldconfig >/dev/null 2>&1; then
-    ldconfig -p 2>/dev/null | grep -q 'libwebkit2gtk-4.0' || \
-    ldconfig -p 2>/dev/null | grep -q 'libwebkit2gtk-4.1' || missing+=("webkit2gtk")
-    ldconfig -p 2>/dev/null | grep -q 'libgtk-3' || missing+=("gtk3")
+    ldcache="$(ldconfig -p 2>/dev/null || true)"
+  elif [ -x /sbin/ldconfig ]; then
+    ldcache="$(/sbin/ldconfig -p 2>/dev/null || true)"
+  fi
+  if [ -n "$ldcache" ]; then
+    case "$ldcache" in
+      *libwebkit2gtk-4.0*|*libwebkit2gtk-4.1*) ;;
+      *) missing+=("webkit2gtk") ;;
+    esac
+    case "$ldcache" in
+      *libgtk-3*) ;;
+      *) missing+=("gtk3") ;;
+    esac
   fi
   if [ "${#missing[@]}" -gt 0 ]; then
     warn "runtime dependencies may be missing: ${missing[*]}"
@@ -293,13 +312,11 @@ main() {
 
   info "version: $tag"
 
-  local tmp
-  tmp="$(mktemp -d)"
-  trap 'rm -rf "$tmp"' EXIT
+  TMP_DIR="$(mktemp -d)"
 
   case "$os" in
-    linux)  install_linux "$tag" "$arch" "$tmp" ;;
-    darwin) install_darwin "$tag" "$arch" "$tmp" ;;
+    linux)  install_linux "$tag" "$arch" "$TMP_DIR" ;;
+    darwin) install_darwin "$tag" "$arch" "$TMP_DIR" ;;
     *) err "unsupported OS: $os" ;;
   esac
 }
