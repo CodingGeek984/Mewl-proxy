@@ -288,7 +288,7 @@ export function IteratorModule() {
                   </div>
                   <div className="flex items-center gap-1.5 pl-3.5">
                     <span className="text-[9px] font-mono font-bold shrink-0" style={{ color: 'var(--accent)' }}>{s.attackType.toUpperCase().slice(0, 6)}</span>
-                    <span className="text-[9px] font-mono truncate flex-1" style={{ color: 'var(--foreground-subtle)' }}>{s.targetUrl.replace(/^https?:\/\//, '')}</span>
+                    <span className="text-[9px] font-mono truncate flex-1" style={{ color: 'var(--foreground-subtle)' }}>{s.targetUrl ? s.targetUrl.replace(/^https?:\/\//, '') : 'No target'}</span>
                     {s.state !== "idle" && s.state !== "done" && <span className="text-[8px] font-mono shrink-0" style={{ color: 'var(--foreground-subtle)' }}>{Math.round((s.progress.done / Math.max(1, s.progress.total)) * 100)}%</span>}
                   </div>
                 </div>
@@ -311,6 +311,16 @@ export function IteratorModule() {
               )}
               {/* Connection bar — inline compact */}
               <div className="h-8 flex items-center px-3 gap-3 shrink-0" style={{ borderBottom: '1px solid var(--border-default)', background: 'var(--background-elevated)' }}>
+                <span className="text-[9px] font-bold uppercase tracking-widest" style={{ color: 'var(--foreground-subtle)' }}>Target</span>
+                <input
+                  type="text"
+                  value={sb.targetUrl}
+                  onChange={e => updateActive({ targetUrl: e.target.value })}
+                  placeholder="https://..."
+                  className="w-44 h-5 px-2 text-[10px] font-mono rounded bg-transparent outline-none"
+                  style={{ border: '1px solid var(--border-default)', color: 'var(--foreground)' }}
+                />
+                <div className="w-px h-4" style={{ background: 'var(--border-default)' }} />
                 <span className="text-[9px] font-bold uppercase tracking-widest" style={{ color: 'var(--foreground-subtle)' }}>Connection</span>
                 <div className="flex items-center gap-2">
                   <div className="flex items-center gap-1">

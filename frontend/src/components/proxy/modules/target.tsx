@@ -397,7 +397,7 @@ function WorkersTab() {
                                         <Label className="text-[10px] font-black uppercase tracking-widest text-[var(--tokyo-cyan)]/50">Target URL</Label>
                                         <MonoInput
                                             icon={<Globe className="size-3 text-[var(--accent)]" />}
-                                            placeholder="https://example.com"
+                                            placeholder="https://..."
                                             value={targetUrl}
                                             onChange={e => setTargetUrl(e.target.value)}
                                             className="border-[var(--tokyo-cyan)] focus:border-[var(--tokyo-cyan)] text-[10px]"
@@ -477,7 +477,7 @@ function WorkersTab() {
                                              <div className="flex gap-2">
                                                  <MonoInput 
                                                      icon={<Globe className="size-3 text-[var(--tokyo-magenta)]" />}
-                                                     placeholder="https://example.com"
+                                                     placeholder="https://..."
                                                      value={targetUrl}
                                                      onChange={e => setTargetUrl(e.target.value)}
                                                      className="flex-1 h-8 text-[10px] border-[var(--tokyo-border-magenta)]"
@@ -636,7 +636,7 @@ function WorkersTab() {
 function ScopeTab() {
     const [scope, setScope] = useState<string[]>(() => {
         const saved = localStorage.getItem("proxy_scope")
-        return saved ? JSON.parse(saved) : ["*.example.com", "127.0.0.1"]
+        return saved ? JSON.parse(saved) : []
     })
     const [newScope, setNewScope] = useState("")
 

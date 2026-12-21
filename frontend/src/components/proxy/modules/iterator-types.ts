@@ -55,7 +55,7 @@ export const DEFAULT_OPTIONS: AttackOptions = {
   keepAlive: true, cookieHandling: false,
 }
 
-export const DEFAULT_REQUEST = `GET /FUZZ HTTP/1.1\nHost: example.com\nUser-Agent: Meowl/1.0\nAccept: */*\nConnection: close`
+export const DEFAULT_REQUEST = `GET /FUZZ HTTP/1.1\nHost: \nUser-Agent: Meowl/1.0\nAccept: */*\nConnection: close`
 
 export function statusColor(code: number): string {
   if (code >= 200 && code < 300) return "text-emerald-400"
@@ -112,7 +112,7 @@ export function createDefaultSandbox(name?: string): AttackSandbox {
   return {
     id: `atk-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     name: name || "New Attack",
-    state: "idle", targetUrl: "https://example.com",
+    state: "idle", targetUrl: "",
     rawRequest: DEFAULT_REQUEST, attackType: "sniper", fuzzKeyword: "FUZZ",
     results: [], progress: { done: 0, total: 0 },
     elapsed: 0, startTime: 0,

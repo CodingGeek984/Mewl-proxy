@@ -95,7 +95,7 @@ function parseHostFromRaw(raw: string): { host: string; tls: boolean } {
       return { host, tls: host.endsWith(":443") }
     }
   }
-  return { host: "localhost", tls: false }
+  return { host: "", tls: false }
 }
 
 function formatBytes(bytes: number): string {
@@ -408,7 +408,7 @@ export function RepeaterModule() {
       name: `New #${sandboxes.length + 1}`,
       method: "GET",
       host: "",
-      request: "GET / HTTP/1.1\nHost: example.com\nAccept: */*",
+      request: "GET / HTTP/1.1\nHost: \nAccept: */*\n\n",
       response: "",
       status: 0,
       time: 0,
@@ -567,8 +567,19 @@ export function RepeaterModule() {
 
     // Parse host and TLS from the actual raw request or use override
     const { host: parsedHost } = parseHostFromRaw(finalReq)
-    const host = targetHost || parsedHost
+    const host = (targetHost || parsedHost).trim()
     const tls = targetTls
+
+    if (!host) {
+      setSandboxes((prev: Sandbox[]) => prev.map((s: Sandbox) => s.id === activeId ? {
+        ...s,
+        loading: false,
+        response: "Error: Target address is empty. Enter a host or URL in the target bar above.",
+        status: 0,
+        time: 0,
+      } : s))
+      return
+    }
 
     setEditedRequests((prev: any) => ({ ...prev, [activeId]: finalReq }))
     setSandboxes((prev: Sandbox[]) => prev.map((s: Sandbox) => s.id === activeId ? { ...s, loading: true, host, tls } : s))
@@ -787,11 +798,49 @@ export function RepeaterModule() {
                   <MonoInput
                     value={targetHost}
                     onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
-                      const val = e.target.value
-                      setSandboxes(prev => prev.map(sb => sb.id === activeId ? { ...sb, host: val } : sb))
+                      const raw = e.target.value
+                      let nextHost = raw
+                      let nextTls: boolean | null = null
+                      let nextPath: string | null = null
+
+                      if (/^https?:\/\//i.test(raw.trim())) {
+                        try {
+                          const parsed = new URL(raw.trim())
+                          nextHost = parsed.host
+                          nextTls = parsed.protocol === "https:"
+                          nextPath = (parsed.pathname || "/") + parsed.search
+                        } catch {
+                          nextHost = raw
+                        }
+                      }
+
+                      setSandboxes(prev => prev.map(sb => sb.id === activeId ? {
+                        ...sb,
+                        host: nextHost,
+                        ...(nextTls !== null ? { tls: nextTls } : {}),
+                      } : sb))
+
+                      setEditedRequests(prev => {
+                        const existing = prev[activeId] ?? currentRequest
+                        const lines = existing.split("\n")
+                        if (nextPath && lines.length > 0) {
+                          const reqParts = lines[0].split(" ")
+                          if (reqParts.length >= 2) {
+                            reqParts[1] = nextPath
+                            lines[0] = reqParts.join(" ")
+                          }
+                        }
+                        const hostIdx = lines.findIndex((l, idx) => idx > 0 && l.trim().toLowerCase().startsWith("host:"))
+                        if (hostIdx !== -1) {
+                          lines[hostIdx] = `Host: ${nextHost}`
+                        } else if (lines.length > 0 && nextHost) {
+                          lines.splice(1, 0, `Host: ${nextHost}`)
+                        }
+                        return { ...prev, [activeId]: lines.join("\n") }
+                      })
                     }}
-                    className="h-5 w-[180px] bg-transparent border-0 focus-visible:ring-0 text-[10px] font-bold tracking-tight text-[var(--tokyo-cyan)] placeholder:text-[var(--tokyo-cyan)]/30"
-                    placeholder="host:port (e.g. 192.168.1.1:8080)"
+                    className="h-5 w-[220px] bg-transparent border-0 focus-visible:ring-0 text-[10px] font-bold tracking-tight text-[var(--tokyo-cyan)] placeholder:text-[var(--tokyo-cyan)]/30"
+                    placeholder="Enter host or URL (e.g. https://...)"
                   />
 
                   <div className="w-px h-3 bg-[var(--tokyo-border-cyan)]/50 mx-0.5" />
